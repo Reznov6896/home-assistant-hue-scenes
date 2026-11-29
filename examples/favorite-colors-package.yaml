@@ -1,0 +1,38 @@
+# Home Assistant package: the 8 colour circles of a light's dialog follow your last picked colours.
+#
+# - Copy scripts/favorite_colors.py to /config/scripts/.
+# - Put a long-lived access token (profile > Security) on one line in /config/.favorite_colors_token.
+# - List your lights below. Picks count across all listed lights, and every listed light gets the
+#   same 8 colours (whites are spread over each light's own colour temperature range).
+# - Only colours picked by a user count (dashboard, app): scenes, scripts, automations and remotes
+#   have no user in their context. The command runs 10 s after the last pick.
+# - Back to Home Assistant's default circles: turn the automation off, then run the script once
+#   with --reset.
+# Example entities: light.living_room_1..7 and their group light.living_room_all.
+
+shell_command:
+  favorite_colors: >-
+    python3 /config/scripts/favorite_colors.py
+    --lights light.living_room_1,light.living_room_2,light.living_room_3,light.living_room_4,light.living_room_5,light.living_room_6,light.living_room_7,light.living_room_all
+
+automation:
+  - id: favorite_colors_follow_picks
+    alias: Lights - colour circles follow my picks
+    mode: restart
+    triggers:
+      - trigger: event
+        event_type: call_service
+        event_data:
+          domain: light
+          service: turn_on
+    conditions:
+      - condition: template
+        value_template: >-
+          {% set d = trigger.event.data.service_data | default({}, true) %}
+          {{ trigger.event.context.user_id is not none and trigger.event.context.parent_id is none
+             and (d.rgb_color is defined or d.hs_color is defined or d.xy_color is defined
+                  or d.color_name is defined) }}
+    actions:
+      - delay:
+          seconds: 10
+      - action: shell_command.favorite_colors
