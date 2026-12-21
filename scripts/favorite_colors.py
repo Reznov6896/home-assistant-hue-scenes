@@ -18,7 +18,13 @@ Usage:
     --dry-run     show what would be written, write nothing
     --reset       put Home Assistant's default circles back (turn the automation off first)
 """
-import argparse, asyncio, json, os, sqlite3, sys, time
+import argparse
+import asyncio
+import json
+import os
+import sqlite3
+import sys
+import time
 
 DEFAULT_COLOURS = [[127, 172, 255], [215, 150, 255], [255, 158, 243], [255, 110, 84]]
 N = 8
@@ -52,7 +58,7 @@ def single_target(sd, lights):
 
 
 def close(a, b):
-    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 < MIN_GAP
+    return sum((x - y) ** 2 for x, y in zip(a, b, strict=False)) ** 0.5 < MIN_GAP
 
 
 def recent_colours(db_path, lights):

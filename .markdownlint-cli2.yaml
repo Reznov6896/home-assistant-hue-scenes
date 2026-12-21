@@ -1,0 +1,3 @@
+# Upstream file from Hypfer/hass-scene_presets, kept unchanged (Apache-2.0).
+ignores:
+  - thumbnails/scene_presets/Readme.md
