@@ -1,18 +1,18 @@
-# Hue scenes in Home Assistant, without the Hue bridge
+# Philips Hue scenes in Home Assistant without the Hue Bridge (ZHA)
 
-Two Home Assistant pages that replace the Philips Hue app: per-light control, a 137-preset gallery, an editable scene list with on-screen capture, Shuffle/Fade effects, sleep timer and the Hue dimmer switch. Zigbee direct (ZHA): no bridge, no account, no cloud.
+Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: two dashboard pages replace the Hue app, with 137 Hue-style scene presets, your own scenes captured from the current lights, Fade and Shuffle dynamic scenes, a sleep timer and the Hue dimmer switch. No bridge, no account, no cloud.
 
-> Configuration and a small custom component to adapt to your own lights, not a one-click HACS integration.
+> Configuration and a small custom component (`room_scenes`) to adapt to your own lights, not a one-click integration.
 
-![Scenes page](screenshots/scenes.png)
+![Scenes page: room card with the scene list, light controls and the preset gallery](screenshots/scenes.png)
 
-![Architecture](architecture.svg)
+![Architecture: Hue lights and dimmer on ZHA, room_scenes, scene_presets and the two dashboard pages](architecture.svg)
 
 <details>
 <summary>More screenshots (the UI in the screenshots is French; the dark theme with a pure black background is a custom one, not part of this repo)</summary>
 
 | | |
-|---|---|
+| --- | --- |
 | ![Controls and management](screenshots/scenes-page-1.jpg) | ![Add / capture](screenshots/manage-add-capture.jpg) |
 | ![Room card](screenshots/room-card.jpg) | ![Lights page](screenshots/lights.png) |
 | ![Gallery 1](screenshots/scenes-page-2.jpg) | ![Gallery 2](screenshots/scenes-page-3.jpg) |
@@ -22,7 +22,7 @@ Two Home Assistant pages that replace the Philips Hue app: per-light control, a 
 ## Features
 
 | Hue app | Here | Provided by |
-|---|---|---|
+| --- | --- | --- |
 | Lights on/off, brightness, colour | **Lights** page: one tile per light + the group; a lit light tints its tile with its real colour | native HA cards + `card-mod` (optional) |
 | Scene gallery | 137 presets in 20 categories; hold = colours shuffled across lights | `scene_presets` |
 | Own scenes, save current state | Hue-app-style room card + panels to add, capture, rename, move, remove, folded behind a menu | `hue-like-light-card` + **`room_scenes`** (this repo) |
@@ -36,31 +36,42 @@ Not replaced: Hue Sync (screen sync). Full scene list: [SCENES.md](SCENES.md).
 ## Requirements
 
 - Home Assistant with ZHA and a Zigbee coordinator; Hue lights and dimmer reset and paired directly
-- HACS: [hue-like-light-card](https://github.com/Gh61/lovelace-hue-like-light-card), [auto-entities](https://github.com/thomasloven/lovelace-auto-entities), [scene_presets](https://github.com/Hypfer/hass-scene_presets); optional: [card-mod](https://github.com/thomasloven/lovelace-card-mod) for the colour glow of the Lights page
+- HACS: [hue-like-light-card](https://github.com/Gh61/lovelace-hue-like-light-card), [auto-entities](https://github.com/thomasloven/lovelace-auto-entities), [scene_presets](https://github.com/Hypfer/hass-scene_presets); optional: [card-mod](https://github.com/thomasloven/lovelace-card-mod) for the colour glow of the Lights page and the phone layout fixes of the Scenes page
 - Pillow and PyYAML (bundled with Home Assistant)
+- `scene: !include scenes.yaml` in `configuration.yaml` (the default) for capture
 - Recorder on SQLite (the default) for the colour circles
 
 ## Installation
 
-1. Copy [`custom_components/room_scenes/`](custom_components/room_scenes/) to your config folder and add `room_scenes:` to `configuration.yaml`. In `room_scenes.json`, `lights` lists your lights; the group is listed but never captured (constant `GROUP_ENTITY`).
+1. Copy [`custom_components/room_scenes/`](custom_components/room_scenes/) to your config folder, or add this repository to HACS as a custom repository (type Integration), which installs that folder only. Then add to `configuration.yaml`:
+
+   ```yaml
+   room_scenes:
+     lights:              # the lights `capture` saves
+       - light.living_room_1
+       - light.living_room_2
+     group: light.living_room_all   # optional: never saved in a capture
+   ```
+
+   Every key is optional. Light groups that list their members are left out of a capture even without `group`. `manage_select` changes the dropdown of the move/rename panel (default `input_select.room_scenes_manage`).
 2. Enable packages (`packages: !include_dir_named packages` under `homeassistant:`): the component writes its solid-tile attachments there.
 3. Copy to `packages/`: [`scene-list-package.yaml`](examples/scene-list-package.yaml) (light group, dropdowns, sync automation), [`management-package.yaml`](examples/management-package.yaml) (panel scripts), [`effects-package.yaml`](examples/effects-package.yaml) (Shuffle, Fade, sleep timer), optionally [`dimmer-package.yaml`](examples/dimmer-package.yaml).
 4. Copy [`www/scene-select-row.js`](www/scene-select-row.js) and [`www/hue-card-fixes.js`](www/hue-card-fixes.js) to the **root** of `www/` (not `www/community/`) and register both as dashboard resources (JavaScript module).
-5. Start from [`examples/scenes-view.yaml`](examples/scenes-view.yaml) and [`examples/lights-view.yaml`](examples/lights-view.yaml), then restart Home Assistant. The Scenes page folds the Fade and sleep timer settings and the management panels behind tiles; their toggles are `input_boolean` helpers defined in the packages.
+5. Start from [`examples/scenes-view.yaml`](examples/scenes-view.yaml) and [`examples/lights-view.yaml`](examples/lights-view.yaml), then restart Home Assistant. The Scenes page folds the Fade and sleep timer settings and the management panels behind tiles; their toggles are `input_boolean` helpers defined in the packages. Its `card_mod:` blocks fit it to a phone: preset names on two lines instead of cut with "...", management tiles without icons below 600 px, a taller room card with a thicker brightness slider.
 6. Optional thumbnails: [`thumbnails/scene_presets/`](thumbnails/scene_presets/) holds the gallery images of scene_presets (Hypfer, Apache-2.0), part of them re-rendered at higher quality; see [`NOTICE.md`](thumbnails/scene_presets/NOTICE.md). [`thumbnails/solid-tiles/`](thumbnails/solid-tiles/) holds solid tiles generated by `room_scenes`. Attaching them: [`examples/scene-thumbnails.yaml`](examples/scene-thumbnails.yaml). Images added inside the scene_presets integration folder are overwritten by HACS updates.
 7. Optional: colour circles that follow your picks, see [below](#colour-circles-that-follow-your-picks).
 
 ## `room_scenes` component
 
-The card only displays the scenes written in the dashboard YAML. `room_scenes` (~420 lines of Python) keeps the list in a JSON file and publishes it as the `list` attribute of `sensor.room_scenes_list`, in the card's format (`entity`, `title`, `icon`, `color`); auto-entities injects it into the card's `scenes` parameter. Changes show up in about a second, without a page reload. A `rows` attribute provides ready-made rows for the management list.
+The card only displays the scenes written in the dashboard YAML. `room_scenes` keeps the list in Home Assistant's storage (`.storage/room_scenes`) and publishes it as the `list` attribute of `sensor.room_scenes_list`, in the card's format (`entity`, `title`, `icon`, `color`); auto-entities injects it into the card's `scenes` parameter. Changes show up in about a second, without a page reload. A `rows` attribute provides ready-made rows for the management list.
 
 | Service | Action |
-|---|---|
+| --- | --- |
 | `room_scenes.add` | add an existing scene, at the end or at a position |
 | `room_scenes.remove` | remove it from the list (the scene itself is kept) |
 | `room_scenes.rename` | change the displayed title |
 | `room_scenes.move` | move it (0 = top) |
-| `room_scenes.capture` | create a scene from the exact current light states (on/off, xy colour, brightness), append it to `scenes.yaml` without rewriting the rest of the file, reload scenes, add it to the list |
+| `room_scenes.capture` | create a scene from the exact current light states (on/off, xy colour, brightness), append it to `scenes.yaml` without rewriting the rest of the file, reload scenes, add it to the list under the entity_id Home Assistant gave it |
 
 **Swatch colour.** An added or captured scene gets the dominant hue of its lights that are on (weighted by number of lights × brightness), at full saturation. Additive mixing was rejected: it washes multicolour scenes out to near white. For a single-colour scene, an icon with a colour shows a white dot (the card paints icons white), so the component generates a 400 × 400 solid image and attaches it via a package file it writes itself. Hand-made images are never overwritten; incomplete swatches are fixed at startup.
 
@@ -68,7 +79,7 @@ The card only displays the scenes written in the dashboard YAML. `room_scenes` (
 
 **Select row.** In the move/rename panel, tapping a row must select the scene, not activate it. The native scene row always activates (its button ignores the configured action), and the `button` row loses the scene picture. [`scene-select-row.js`](www/scene-select-row.js) rebuilds the native row (picture + button) and only changes what the button does.
 
-**Limitations.** Paths are those of the HA container (`/config/...`). Capture checks `- id: scene_<name>` in `scenes.yaml` to avoid duplicates; a file written in another style may slip through. The list is stored in the component folder: copying the folder over replaces it. The select row relies on two HA internals (`hui-generic-entity-row`, `ha-button`), not a public API.
+**Upgrading from 1.2.0 or earlier.** The list used to be `room_scenes.json` in the component folder, so copying the folder over replaced it. On first start, 1.3.0 imports that file into `.storage/room_scenes`, lights included; after that the file is no longer read. 1.3.0 no longer ships a `room_scenes.json`, so copying the new folder over the old one keeps yours; if you delete the folder first, put the file back in it before restarting.
 
 ## Card fixes outside the HACS folder
 
@@ -100,7 +111,7 @@ The colour dialog of a light shows 8 circles. Here they follow the last 8 colour
 The Hue dimmer (RWL022) has no button entity under ZHA: presses arrive as `zha_event` (`on_short_release`, `off_long_release`, `step`…).
 
 | Button | Short press | Long press |
-|---|---|---|
+| --- | --- | --- |
 | Up | 3 warm whites: 2000 K 50 %, 2000 K 100 %, 2500 K 100 % | all off |
 | Down | 3 cool whites: 6500 K 50 %, 6500 K 100 %, 4000 K 100 % | reserved |
 | + / − | brightness ±12 %, light by light | reserved |
@@ -116,14 +127,32 @@ The cycle is decided on the **actual** light state, not a counter (a counter sta
 - **Scenes in `scenes.yaml`**: `brightness_pct` is silently ignored and makes multicolour scenes converge to one colour: use `brightness` (0–255). A scene `id:` binds it to the entity registry: changing it leaves a ghost and the scene comes back with a `_2` suffix.
 - **Hue app scene images** belong to Signify and are not served by the bridge (both APIs checked): none in this repo.
 
+## Compatibility and limits
+
+- Built on Home Assistant 2026.12.2 (container) with ZHA, 7 Hue lights and a Hue dimmer (RWL022). The automated tests run against Home Assistant 2026.10.4, the version of the latest `pytest-homeassistant-custom-component`. The 1.3.0 changes to the component (storage, options) are covered by those tests; they have not run on the original installation yet.
+- One list per installation: `room_scenes` drives one room card. A second room would need a modified copy of the component (another domain and sensor name).
+- `scene-select-row.js` rebuilds HA's native scene row from two internals (`hui-generic-entity-row`, `ha-button`), not a public API; a frontend update can break it. Only the list of the move/rename panel uses it.
+- `hue-card-fixes.js` targets `hue-like-light-card` as it is today; if the card changes its dialog, the fixes stop applying (nothing breaks, `window.__hueCardFixes` shows which hooks are in place).
+- `favorite_colors.py` reads the recorder database directly: SQLite only, not MariaDB or PostgreSQL.
+- Not replaced: Hue Sync (screen sync).
+
+## Checks
+
+Every push runs [hassfest](https://github.com/home-assistant/actions) and the [HACS validation](https://github.com/hacs/action), and the tests in [`tests/`](tests/): the component's services in a Home Assistant test instance, the colour circle script on a small recorder database, and the example packages through Home Assistant's own `check_config`. Markdown, links, YAML and the JavaScript syntax are checked too. To run the tests locally:
+
+```sh
+pip install -r requirements_test.txt
+pytest
+```
+
 ## Credits
 
 | Project | License | Used for |
-|---|---|---|
+| --- | --- | --- |
 | [Hypfer/hass-scene_presets](https://github.com/Hypfer/hass-scene_presets) | Apache-2.0 | gallery presets and images, `scene_presets.apply_preset` and its `shuffle` option |
 | [Gh61/lovelace-hue-like-light-card](https://github.com/Gh61/lovelace-hue-like-light-card) | LGPL-2.1 | Hue-app-style card |
 | [thomasloven/lovelace-auto-entities](https://github.com/thomasloven/lovelace-auto-entities) | MIT | feeding the card from `room_scenes` |
-| [thomasloven/lovelace-card-mod](https://github.com/thomasloven/lovelace-card-mod) | MIT | colour glow of the Lights page (optional) |
+| [thomasloven/lovelace-card-mod](https://github.com/thomasloven/lovelace-card-mod) | MIT | colour glow of the Lights page, phone layout of the Scenes page (optional) |
 | [Home Assistant](https://github.com/home-assistant/core) | Apache-2.0 | ZHA, light groups, scenes, native cards |
 
 Their code is not redistributed here.
