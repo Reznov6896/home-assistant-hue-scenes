@@ -1,10 +1,20 @@
 """Room scenes: the editable scene list of the `hue-like-light-card`.
 
-Standalone component, not tracked by HACS: no update overwrites it.
-It stores the list (`room_scenes.json`), publishes it in the `list` attribute of
-`sensor.room_scenes_list` in the format the card expects (injected by auto-entities),
-and provides five services: add, remove, rename, move, capture.
+It keeps the list in Home Assistant's storage (`.storage/room_scenes`), publishes it in the
+`list` attribute of `sensor.room_scenes_list` in the format the card expects (injected by
+auto-entities), and provides five services: add, remove, rename, move, capture.
+
+configuration.yaml (every key is optional):
+
+    room_scenes:
+      lights:            # lights saved by `capture`
+        - light.living_room_1
+        - light.living_room_2
+      group: light.living_room_all              # never saved in a capture
+      manage_select: input_select.room_scenes_manage
 """
+from __future__ import annotations
+
 import json
 import logging
 import os
@@ -14,24 +24,48 @@ import unicodedata
 
 import voluptuous as vol
 import yaml
-
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState, HomeAssistant, ServiceCall
-import homeassistant.helpers.config_validation as cv
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.storage import Store
 from homeassistant.util import color as color_util
-
-MANAGE_SELECT_ENTITY = "input_select.room_scenes_manage"
-GROUP_ENTITY = "light.living_room_all"  # the group: never stored in a capture
 
 DOMAIN = "room_scenes"
 _LOGGER = logging.getLogger(__name__)
 
-DATA_PATH = os.path.join(os.path.dirname(__file__), "room_scenes.json")
-SCENES_YAML_PATH = "/config/scenes.yaml"
+CONF_LIGHTS = "lights"
+CONF_GROUP = "group"
+CONF_MANAGE_SELECT = "manage_select"
+DEFAULT_MANAGE_SELECT = "input_select.room_scenes_manage"
+
 SENSOR_ENTITY = "sensor.room_scenes_list"
 DEFAULT_ICON = "mdi:palette"
+
+STORAGE_KEY = DOMAIN
+STORAGE_VERSION = 1
+# Up to 1.2.0 the list lived next to the code, so copying the folder over (or a HACS update)
+# wiped it. It is now in .storage/; an old file found here is imported once.
+LEGACY_DATA_PATH = os.path.join(os.path.dirname(__file__), "room_scenes.json")
+
+TILES_SUBDIR = ("www", "scene_tiles")
+PACKAGE_SUBPATH = ("packages", "room_scenes_tiles.yaml")
+
+CONFIG_SCHEMA = vol.Schema(
+    {
+        DOMAIN: vol.Any(
+            None,
+            vol.Schema({
+                vol.Optional(CONF_LIGHTS): cv.entity_ids,
+                vol.Optional(CONF_GROUP): cv.entity_id,
+                vol.Optional(CONF_MANAGE_SELECT): cv.entity_id,
+            }),
+        )
+    },
+    extra=vol.ALLOW_EXTRA,
+)
 
 # `icon` has no default in the schemas: None means "derive from the lights"
 # (solid tile for a single colour, mdi:palette otherwise).
@@ -82,7 +116,7 @@ def _xy_of(state: dict):
     return None
 
 
-def _swatch_color(entities: dict):
+def _swatch_color(entities: dict | None):
     """Return (colour '#rrggbb', solid) - solid=True if every light that is on has the same
     hue - or (None, None) if no light that is on has a colour."""
     groups = {}  # rounded hue -> [weight, sum x, sum y]
@@ -115,55 +149,39 @@ def _swatch_color(entities: dict):
 # The image goes to www/scene_tiles/, its attachment to packages/room_scenes_tiles.yaml, a
 # GENERATED file that HA merges with the `customize:` of configuration.yaml (never touched).
 # Multicolour scene -> palette icon + dominant colour: no white dot.
-TILES_DIR = "/config/www/scene_tiles"
-PACKAGE_PATH = "/config/packages/room_scenes_tiles.yaml"
-
-
-def _write_tile(slug: str, color: str, ours: set) -> str:
+def _write_tile(tiles_dir: str, slug: str, color: str, ours: set) -> str:
     from PIL import Image
-    os.makedirs(TILES_DIR, exist_ok=True)
+
+    os.makedirs(tiles_dir, exist_ok=True)
     name = f"solid_{slug}.jpeg"
-    if os.path.exists(os.path.join(TILES_DIR, name)) and name not in ours:
+    if os.path.exists(os.path.join(tiles_dir, name)) and name not in ours:
         name = f"solid_{slug}_auto.jpeg"  # never overwrite a hand-made tile
     rgb = tuple(int(color[i:i + 2], 16) for i in (1, 3, 5))
-    Image.new("RGB", (400, 400), rgb).save(os.path.join(TILES_DIR, name), "JPEG", quality=95)
+    Image.new("RGB", (400, 400), rgb).save(os.path.join(tiles_dir, name), "JPEG", quality=95)
     return name
 
 
-def _write_package(tiles: dict):
-    os.makedirs(os.path.dirname(PACKAGE_PATH), exist_ok=True)
+def _write_package(path: str, tiles: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     doc = {"homeassistant": {"customize": {
         e: {"entity_picture": t["url"]} for e, t in sorted(tiles.items())}}}
     text = ("# GENERATED by custom_components/room_scenes (solid swatch tiles).\n"
             "# Do not edit by hand: rewritten on every capture or add.\n"
             + yaml.safe_dump(doc, allow_unicode=True, sort_keys=False, default_flow_style=False))
-    tmp = PACKAGE_PATH + ".tmp"
+    tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
-    os.replace(tmp, PACKAGE_PATH)
+    os.replace(tmp, path)
 
 
-def _scene_entities(scene_id: str):
+def _scene_entities(path: str, scene_id: str):
     """The stored states of a scenes.yaml scene, found by its `id:`."""
-    with open(SCENES_YAML_PATH, "r", encoding="utf-8") as f:
+    with open(path, "r", encoding="utf-8") as f:
         scenes = yaml.safe_load(f) or []
     for sc in scenes:
         if isinstance(sc, dict) and sc.get("id") == scene_id:
             return sc.get("entities") or {}
     return None
-
-
-def _load():
-    # First start: no file yet, the list starts empty.
-    if not os.path.exists(DATA_PATH):
-        return {}
-    with open(DATA_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
-
-
-def _save(data):
-    with open(DATA_PATH, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
 
 
 def _slugify(name: str) -> str:
@@ -172,17 +190,68 @@ def _slugify(name: str) -> str:
     return n or "scene"
 
 
+def _id_taken(text: str, scene_id: str) -> bool:
+    """True if `scene_id` is already used as an `id:` in scenes.yaml, quoted or not."""
+    pattern = rf"^\s*(?:-\s*)?id:\s*['\"]?{re.escape(scene_id)}['\"]?\s*$"
+    return re.search(pattern, text, re.MULTILINE) is not None
+
+
+def _append_scene(path: str, name: str, entities: dict) -> str:
+    """APPEND a scene to scenes.yaml (the rest of the file and its comments are not rewritten).
+    Return its `id`, made unique (`scene_<slug>`, then `scene_<slug>_2`...)."""
+    existing = ""
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            existing = f.read()
+    base = _slugify(name)
+    candidate, i = base, 1
+    while _id_taken(existing, f"scene_{candidate}"):
+        i += 1
+        candidate = f"{base}_{i}"
+    scene_id = f"scene_{candidate}"
+    block = [{"id": scene_id, "name": name, "entities": entities}]
+    text = yaml.safe_dump(block, allow_unicode=True, sort_keys=False, default_flow_style=False)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(("\n" if existing and not existing.endswith("\n") else "") + "\n" + text)
+    return scene_id
+
+
+def _read_legacy() -> dict | None:
+    if not os.path.exists(LEGACY_DATA_PATH):
+        return None
+    with open(LEGACY_DATA_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
-    data = await hass.async_add_executor_job(_load)
+    conf = config.get(DOMAIN) or {}
+    manage_select = conf.get(CONF_MANAGE_SELECT, DEFAULT_MANAGE_SELECT)
+    group = conf.get(CONF_GROUP)
+    scenes_yaml = hass.config.path("scenes.yaml")
+    tiles_dir = hass.config.path(*TILES_SUBDIR)
+    package_path = hass.config.path(*PACKAGE_SUBPATH)
+
+    store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+    data = await store.async_load()
+    if data is None:
+        data = await hass.async_add_executor_job(_read_legacy) or {}
+        if data:
+            await store.async_save(data)
+            _LOGGER.info("room_scenes: list imported from %s into .storage", LEGACY_DATA_PATH)
     data.setdefault("scenes", [])
     data.setdefault("lights", [])
     data.setdefault("tiles", {})  # entity_id -> {"file", "url", "color"} (tiles generated here)
+    if CONF_LIGHTS in conf:
+        data["lights"] = list(conf[CONF_LIGHTS])
+
+    async def _save():
+        await store.async_save(data)
 
     async def _entities_from_scene(entity_id: str):
         # The `id:` of a YAML scene is its unique_id in the registry (e.g. scene_red).
         ent = er.async_get(hass).async_get(entity_id)
         scene_id = ent.unique_id if ent else "scene_" + entity_id.split(".", 1)[1]
-        return await hass.async_add_executor_job(_scene_entities, scene_id)
+        return await hass.async_add_executor_job(_scene_entities, scenes_yaml, scene_id)
 
     async def _dress(entry: dict, entities=None) -> bool:
         """Give a swatch its colour, and a solid tile if it is single-colour and has no
@@ -202,12 +271,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         ours = data["tiles"].get(eid)
         if solid and (not picture or ours):
             files = {t["file"] for t in data["tiles"].values()}
-            name = await hass.async_add_executor_job(_write_tile, eid.split(".", 1)[1], entry["color"], files)
+            name = await hass.async_add_executor_job(
+                _write_tile, tiles_dir, eid.split(".", 1)[1], entry["color"], files)
             data["tiles"][eid] = {"file": name, "color": entry["color"],
                                   "url": f"/local/scene_tiles/{name}?v={int(time.time())}"}
-            await hass.async_add_executor_job(_write_package, data["tiles"])
+            await hass.async_add_executor_job(_write_package, package_path, data["tiles"])
             await hass.services.async_call("homeassistant", "reload_core_config", blocking=True)
-            await hass.services.async_call("homeassistant", "update_entity", {"entity_id": [eid]}, blocking=True)
+            await hass.services.async_call(
+                "homeassistant", "update_entity", {"entity_id": [eid]}, blocking=True)
             _LOGGER.info("room_scenes: solid tile %s (%s) attached to %s", name, entry["color"], eid)
             changed = True
         elif not solid and entry.get("icon") in (None, "mdi:circle"):
@@ -230,15 +301,15 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             try:
                 if await _dress(s):
                     done.append(f"{s['entity']}={s.get('color')}")
-            except Exception as err:  # an unreadable scene must not block the list
+            except Exception as err:  # noqa: BLE001 - an unreadable scene must not block the list
                 _LOGGER.warning("room_scenes: swatch of %s not processed: %s", s["entity"], err)
         if done:
-            await hass.async_add_executor_job(_save, data)
+            await _save()
             _publish()
             _LOGGER.info("room_scenes: swatches caught up: %s", ", ".join(done))
 
     def _publish():
-        selected_state = hass.states.get(MANAGE_SELECT_ENTITY)
+        selected_state = hass.states.get(manage_select)
         selected_option = selected_state.state if selected_state else None
 
         rows = []
@@ -257,7 +328,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 "tap_action": {
                     "action": "perform-action",
                     "perform_action": "input_select.select_option",
-                    "target": {"entity_id": MANAGE_SELECT_ENTITY},
+                    "target": {"entity_id": manage_select},
                     "data": {"option": select_value},
                 },
             })
@@ -290,7 +361,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     async def _on_selection_changed(event):
         _publish()
 
-    async_track_state_change_event(hass, [MANAGE_SELECT_ENTITY], _on_selection_changed)
+    async_track_state_change_event(hass, [manage_select], _on_selection_changed)
+
+    def _index_of(entity_id: str) -> int:
+        idx = next((i for i, s in enumerate(data["scenes"]) if s["entity"] == entity_id), None)
+        if idx is None:
+            raise ServiceValidationError(f"{entity_id} is not in the room scene list")
+        return idx
 
     async def handle_add(call: ServiceCall):
         entity_id = call.data["entity_id"]
@@ -300,10 +377,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         position = call.data.get("position")
 
         if not entity_id.startswith("scene."):
-            raise ValueError(f"{entity_id} is not a scene.* entity")
+            raise ServiceValidationError(f"{entity_id} is not a scene.* entity")
         state = hass.states.get(entity_id)
         if state is None:
-            raise ValueError(f"{entity_id} does not exist")
+            raise ServiceValidationError(f"{entity_id} does not exist")
         if not title:
             title = state.attributes.get("friendly_name", entity_id)
 
@@ -315,7 +392,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             entry["color"] = color
         try:
             await _dress(entry)
-        except Exception as err:  # the entry is still added, just without a computed colour
+        except Exception as err:  # noqa: BLE001 - the entry is still added, without a computed colour
             _LOGGER.warning("room_scenes: swatch of %s not dressed: %s", entity_id, err)
         entry.setdefault("icon", DEFAULT_ICON)
         if position is None or position >= len(data["scenes"]):
@@ -323,34 +400,25 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         else:
             data["scenes"].insert(max(0, position), entry)
 
-        await hass.async_add_executor_job(_save, data)
+        await _save()
         _publish()
 
     async def handle_remove(call: ServiceCall):
         entity_id = call.data["entity_id"]
         data["scenes"] = [s for s in data["scenes"] if s["entity"] != entity_id]
-        await hass.async_add_executor_job(_save, data)
+        await _save()
         _publish()
 
     async def handle_rename(call: ServiceCall):
-        entity_id = call.data["entity_id"]
-        title = call.data["title"]
-        for s in data["scenes"]:
-            if s["entity"] == entity_id:
-                s["title"] = title
-        await hass.async_add_executor_job(_save, data)
+        data["scenes"][_index_of(call.data["entity_id"])]["title"] = call.data["title"]
+        await _save()
         _publish()
 
     async def handle_move(call: ServiceCall):
-        entity_id = call.data["entity_id"]
-        position = call.data["position"]
-        idx = next((i for i, s in enumerate(data["scenes"]) if s["entity"] == entity_id), None)
-        if idx is None:
-            return
-        entry = data["scenes"].pop(idx)
-        position = max(0, min(position, len(data["scenes"])))
+        entry = data["scenes"].pop(_index_of(call.data["entity_id"]))
+        position = max(0, min(call.data["position"], len(data["scenes"])))
         data["scenes"].insert(position, entry)
-        await hass.async_add_executor_job(_save, data)
+        await _save()
         _publish()
 
     async def handle_capture(call: ServiceCall):
@@ -358,43 +426,35 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         icon = call.data.get("icon")
         color = call.data.get("color")
 
-        # The exact state of each light (on or off, xy colour, brightness), without the group.
-        lights = [e for e in data["lights"] if e != GROUP_ENTITY]
+        # The exact state of each light (on or off, xy colour, brightness). Light groups are
+        # left out: the configured `group`, and any light that lists members (`entity_id`).
         entities_block = {}
-        for light in lights:
+        for light in data["lights"]:
             st = hass.states.get(light)
-            if st is None:
+            if light == group or st is None or isinstance(st.attributes.get("entity_id"), list):
                 continue
             attrs = st.attributes
             entry = {"state": st.state}
-            if "xy_color" in attrs:
+            if attrs.get("xy_color"):
                 entry["xy_color"] = [round(float(v), 4) for v in attrs["xy_color"]]
-            if "brightness" in attrs:
+            if attrs.get("brightness") is not None:
                 entry["brightness"] = attrs["brightness"]
             entities_block[light] = entry
+        if not entities_block:
+            raise ServiceValidationError(
+                "No light to capture: list them under `room_scenes: lights:` in configuration.yaml")
 
-        base_slug = _slugify(name)
-        result = {}
-
-        def _write_scene():
-            # APPEND to scenes.yaml: the rest of the file (and its comments) is not rewritten.
-            with open(SCENES_YAML_PATH, "r", encoding="utf-8") as f:
-                existing = f.read()
-            candidate = base_slug
-            i = 1
-            while f"- id: scene_{candidate}\n" in existing:
-                i += 1
-                candidate = f"{base_slug}_{i}"
-            result["slug"] = candidate
-            block = [{"id": f"scene_{candidate}", "name": name, "entities": entities_block}]
-            text = yaml.safe_dump(block, allow_unicode=True, sort_keys=False, default_flow_style=False)
-            with open(SCENES_YAML_PATH, "a", encoding="utf-8") as f:
-                f.write("\n" + text)
-
-        await hass.async_add_executor_job(_write_scene)
+        scene_id = await hass.async_add_executor_job(
+            _append_scene, scenes_yaml, name, entities_block)
         await hass.services.async_call("scene", "reload", blocking=True)
 
-        new_entity_id = f"scene.{result['slug']}"
+        # The entity_id comes from the scene NAME (HA's own slug, plus a suffix if it is taken),
+        # not from its id: read it back from the registry.
+        new_entity_id = er.async_get(hass).async_get_entity_id("scene", "homeassistant", scene_id)
+        if new_entity_id is None:
+            raise HomeAssistantError(
+                f"Scene {scene_id} was written to scenes.yaml but not loaded: "
+                "is `scene: !include scenes.yaml` in configuration.yaml?")
         entry = {"entity": new_entity_id, "title": name}
         if icon:
             entry["icon"] = icon
@@ -402,11 +462,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             entry["color"] = color
         try:
             await _dress(entry, entities_block)
-        except Exception as err:  # the scene is captured no matter what
+        except Exception as err:  # noqa: BLE001 - the scene is captured no matter what
             _LOGGER.warning("room_scenes: swatch of %s not dressed: %s", new_entity_id, err)
         entry.setdefault("icon", DEFAULT_ICON)
         data["scenes"].append(entry)
-        await hass.async_add_executor_job(_save, data)
+        await _save()
         _publish()
         _LOGGER.info("room_scenes: current light state captured as %s", new_entity_id)
 
