@@ -46,9 +46,11 @@ DEFAULT_ICON = "mdi:palette"
 
 STORAGE_KEY = DOMAIN
 STORAGE_VERSION = 1
-# Up to 1.2.0 the list lived next to the code, so copying the folder over (or a HACS update)
-# wiped it. It is now in .storage/; an old file found here is imported once.
+# Up to 1.2.0 the list lived next to the code, so copying the folder over wiped it. It is now in
+# .storage/; an old file found here is imported once, then renamed to `.imported` (kept as a
+# backup, never read again: a lost .storage file must not bring the 1.2.0 list back).
 LEGACY_DATA_PATH = os.path.join(os.path.dirname(__file__), "room_scenes.json")
+IMPORTED_SUFFIX = ".imported"
 
 TILES_SUBDIR = ("www", "scene_tiles")
 PACKAGE_SUBPATH = ("packages", "room_scenes_tiles.yaml")
@@ -217,10 +219,24 @@ def _append_scene(path: str, name: str, entities: dict) -> str:
 
 
 def _read_legacy() -> dict | None:
-    if not os.path.exists(LEGACY_DATA_PATH):
+    path = LEGACY_DATA_PATH
+    if not os.path.exists(path):
         return None
-    with open(LEGACY_DATA_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as err:
+        raise HomeAssistantError(f"room_scenes: cannot read the old list {path}: {err}") from err
+    if not isinstance(data, dict):
+        raise HomeAssistantError(
+            f"room_scenes: the old list {path} is not a JSON object ({type(data).__name__})")
+    return data
+
+
+def _retire_legacy() -> str:
+    target = LEGACY_DATA_PATH + IMPORTED_SUFFIX
+    os.replace(LEGACY_DATA_PATH, target)
+    return target
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -237,12 +253,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         data = await hass.async_add_executor_job(_read_legacy) or {}
         if data:
             await store.async_save(data)
-            _LOGGER.info("room_scenes: list imported from %s into .storage", LEGACY_DATA_PATH)
+            kept = await hass.async_add_executor_job(_retire_legacy)
+            _LOGGER.info("room_scenes: list imported into .storage, old file kept as %s", kept)
     data.setdefault("scenes", [])
-    data.setdefault("lights", [])
+    data.setdefault("lights", [])  # only the lights imported from an old room_scenes.json
     data.setdefault("tiles", {})  # entity_id -> {"file", "url", "color"} (tiles generated here)
-    if CONF_LIGHTS in conf:
-        data["lights"] = list(conf[CONF_LIGHTS])
+    # `lights:` from configuration.yaml is never stored: remove it and capture falls back to the
+    # imported lights (none on a fresh install).
+    lights = list(conf.get(CONF_LIGHTS, data["lights"]))
 
     async def _save():
         await store.async_save(data)
@@ -429,7 +447,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         # The exact state of each light (on or off, xy colour, brightness). Light groups are
         # left out: the configured `group`, and any light that lists members (`entity_id`).
         entities_block = {}
-        for light in data["lights"]:
+        for light in lights:
             st = hass.states.get(light)
             if light == group or st is None or isinstance(st.attributes.get("entity_id"), list):
                 continue

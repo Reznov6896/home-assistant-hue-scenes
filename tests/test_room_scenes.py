@@ -183,13 +183,62 @@ async def test_capture_without_lights_fails(hass, config_dir):
         await hass.services.async_call(DOMAIN, "capture", {"name": "Empty"}, blocking=True)
 
 
-async def test_legacy_file_is_imported(hass, config_dir, tmp_path, monkeypatch, hass_storage):
-    legacy = tmp_path / "room_scenes.json"
-    legacy.write_text(json.dumps({
-        "scenes": [{"entity": "scene.existing", "title": "Old", "icon": "mdi:palette",
-                    "color": "#ff0000"}],
-        "lights": LIGHTS, "tiles": {}}), encoding="utf-8")
-    monkeypatch.setattr(rs, "LEGACY_DATA_PATH", str(legacy))
+LEGACY = {"scenes": [{"entity": "scene.existing", "title": "Old", "icon": "mdi:palette",
+                       "color": "#ff0000"}], "lights": LIGHTS, "tiles": {}}
+
+
+@pytest.fixture
+def legacy(tmp_path, monkeypatch):
+    path = tmp_path / "component" / "room_scenes.json"
+    path.parent.mkdir()
+    monkeypatch.setattr(rs, "LEGACY_DATA_PATH", str(path))
+    return path
+
+
+async def test_legacy_file_is_imported_then_kept_aside(hass, config_dir, legacy, hass_storage):
+    legacy.write_text(json.dumps(LEGACY), encoding="utf-8")
     await _setup(hass, config_dir, {})
     assert [s["title"] for s in _listed(hass)] == ["Old"]
     assert hass_storage[DOMAIN]["data"]["lights"] == LIGHTS
+    # Kept as a backup under another name, so it is never imported a second time.
+    assert not legacy.exists()
+    kept = legacy.with_name("room_scenes.json.imported")
+    assert json.loads(kept.read_text(encoding="utf-8")) == LEGACY
+    # Capture uses the imported lights when configuration.yaml has no `lights:`.
+    await hass.services.async_call(DOMAIN, "capture", {"name": "From old"}, blocking=True)
+    captured = yaml.safe_load((config_dir / "scenes.yaml").read_text(encoding="utf-8"))[-1]
+    assert list(captured["entities"]) == LIGHTS
+
+
+async def test_lost_storage_does_not_bring_the_old_list_back(hass, config_dir, legacy):
+    # State after an import: only the `.imported` backup is left, and .storage is gone.
+    legacy.with_name("room_scenes.json.imported").write_text(json.dumps(LEGACY), encoding="utf-8")
+    await _setup(hass, config_dir, {})
+    assert _listed(hass) == []
+
+
+async def test_legacy_ignored_when_storage_exists(hass, config_dir, legacy, hass_storage):
+    legacy.write_text(json.dumps(LEGACY), encoding="utf-8")
+    hass_storage[DOMAIN] = {"version": 1, "minor_version": 1, "key": DOMAIN, "data": {
+        "scenes": [{"entity": "scene.existing", "title": "New", "icon": "mdi:palette"}]}}
+    await _setup(hass, config_dir, {})
+    assert [s["title"] for s in _listed(hass)] == ["New"]
+    assert json.loads(legacy.read_text(encoding="utf-8")) == LEGACY  # untouched
+
+
+@pytest.mark.parametrize(("content", "message"), [
+    ("{not json", "cannot read the old list"),
+    ("[1, 2]", "is not a JSON object"),
+])
+async def test_bad_legacy_file_is_named(hass, config_dir, legacy, caplog, content, message):
+    legacy.write_text(content, encoding="utf-8")
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert not await async_setup_component(hass, DOMAIN, {DOMAIN: {}})
+    assert message in caplog.text
+    assert str(legacy) in caplog.text
+
+
+async def test_yaml_lights_are_not_stored(hass, config_dir, hass_storage):
+    await _setup(hass, config_dir)
+    await hass.services.async_call(DOMAIN, "add", {"entity_id": "scene.existing"}, blocking=True)
+    assert hass_storage[DOMAIN]["data"]["lights"] == []

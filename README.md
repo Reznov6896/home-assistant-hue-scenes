@@ -53,7 +53,7 @@ Not replaced: Hue Sync (screen sync). Full scene list: [SCENES.md](SCENES.md).
      group: light.living_room_all   # optional: never saved in a capture
    ```
 
-   Every key is optional. Light groups that list their members are left out of a capture even without `group`. `manage_select` changes the dropdown of the move/rename panel (default `input_select.room_scenes_manage`).
+   Every key is optional. Light groups that list their members are left out of a capture even without `group`. `manage_select` changes the dropdown of the move/rename panel (default `input_select.room_scenes_manage`). Without `lights:`, capture uses the lights imported from an old `room_scenes.json` (see the upgrade note below), or none on a new install.
 2. Enable packages (`packages: !include_dir_named packages` under `homeassistant:`): the component writes its solid-tile attachments there.
 3. Copy to `packages/`: [`scene-list-package.yaml`](examples/scene-list-package.yaml) (light group, dropdowns, sync automation), [`management-package.yaml`](examples/management-package.yaml) (panel scripts), [`effects-package.yaml`](examples/effects-package.yaml) (Shuffle, Fade, sleep timer), optionally [`dimmer-package.yaml`](examples/dimmer-package.yaml).
 4. Copy [`www/scene-select-row.js`](www/scene-select-row.js) and [`www/hue-card-fixes.js`](www/hue-card-fixes.js) to the **root** of `www/` (not `www/community/`) and register both as dashboard resources (JavaScript module).
@@ -79,7 +79,7 @@ The card only displays the scenes written in the dashboard YAML. `room_scenes` k
 
 **Select row.** In the move/rename panel, tapping a row must select the scene, not activate it. The native scene row always activates (its button ignores the configured action), and the `button` row loses the scene picture. [`scene-select-row.js`](www/scene-select-row.js) rebuilds the native row (picture + button) and only changes what the button does.
 
-**Upgrading from 1.2.0 or earlier.** The list used to be `room_scenes.json` in the component folder, so copying the folder over replaced it. On first start, 1.3.0 imports that file into `.storage/room_scenes`, lights included; after that the file is no longer read. 1.3.0 no longer ships a `room_scenes.json`, so copying the new folder over the old one keeps yours; if you delete the folder first, put the file back in it before restarting.
+**Upgrading from 1.2.0 or earlier.** Back up `custom_components/room_scenes/room_scenes.json` first. The list used to live in that file, so copying the folder over replaced it. On first start, 1.3.0 imports it into `.storage/room_scenes`, lights included, and renames it to `room_scenes.json.imported`: that copy stays as a backup and is never read again, and nothing is imported if `.storage/room_scenes` already exists. 1.3.0 no longer ships a `room_scenes.json`, so copying the new folder over the old one keeps yours; if you delete the folder first, put the file back in it before restarting. If you had edited the `GROUP_ENTITY` or `MANAGE_SELECT_ENTITY` constants in `__init__.py`, set `group:` and `manage_select:` instead: they are gone, and a group that does not list its members would end up in your captures.
 
 ## Card fixes outside the HACS folder
 
