@@ -9,6 +9,8 @@
 # integration (Hypfer) for the gallery, the room_scenes component, www/scene-select-row.js
 # declared as a dashboard resource (JavaScript module), and the three packages of examples/
 # (the "*_visible" toggles live in effects-package.yaml and management-package.yaml).
+# The `card_mod:` blocks are layout tweaks (phone layout, a taller room card) and need card-mod
+# (thomasloven); without it they are ignored and the page still works.
 title: Scenes
 path: scenes
 icon: mdi:palette
@@ -21,6 +23,10 @@ sections:
       - type: heading
         heading: Light controls
         icon: mdi:tune-variant
+        # A heading alone in its section sits 24 px above the tiles, 8 px everywhere else.
+        card_mod:
+          style: |
+            ha-card { margin-bottom: -18px; }
 
   # 1. Three columns: Fade + its settings, Shuffle + the management menu toggle, on/off + sleep timer.
   - type: grid
@@ -68,8 +74,14 @@ sections:
           entities:
             - entity: input_number.fade_interval
               name: Interval between changes
+              # Long row names wrap instead of ending in "..." (phones, and narrow columns on a PC).
+              card_mod: &wrap_row_name
+                style:
+                  hui-generic-entity-row $: |
+                    .info { white-space: normal !important; }
             - entity: input_number.fade_transition
               name: Transition duration
+              card_mod: *wrap_row_name
   - type: grid
     column_span: 1
     cards:
@@ -145,6 +157,7 @@ sections:
           entities:
             - entity: input_number.sleep_timer_minutes
               name: Turn off in (0 = off)
+              card_mod: *wrap_row_name
 
   # 2-3. The room card, then the management menu and its panels.
   #   The card's scene list is not written here: auto-entities reads it from the `list` attribute
@@ -164,6 +177,18 @@ sections:
             type: custom:hue-like-light-card
             title: Living room
             offColor: "#24272b"
+            # Taller card (130 px, 44 px icon) and a thicker brightness slider (11 px track,
+            # 22 px thumb), kept 20 px from both edges: the card set its own width and left 8 px
+            # on the right.
+            card_mod:
+              style:
+                .: |
+                  ha-card { --ha-slider-track-size: 11px; display: flow-root !important; min-height: 130px !important; }
+                  .main-info { padding: 26px 20px 0 !important; }
+                  ha-icon { --mdc-icon-size: 44px !important; }
+                  ha-slider { margin: 28px 20px 26px !important; width: calc(100% - 40px) !important; }
+                ha-slider$: |
+                  :host { --thumb-width: 22px !important; --thumb-height: 22px !important; }
             entities:
               - light.living_room_all
               - light.living_room_1
@@ -200,6 +225,10 @@ sections:
                 action: toggle
             - type: tile
               entity: input_boolean.room_scenes_capture_visible
+              # Phones: no icon, so the name fits on two lines instead of ending in "...".
+              card_mod: &tile_no_icon_on_phone
+                style: |
+                  @media (max-width: 600px) { ha-tile-icon { display: none !important; } .primary { white-space: normal !important; line-height: 16px !important; } }
               name: Capture current state
               icon: mdi:camera-iris
               hide_state: true
@@ -211,6 +240,7 @@ sections:
             - type: tile
               entity: input_boolean.room_scenes_manage_visible
               name: Move / rename
+              card_mod: *tile_no_icon_on_phone
               icon: mdi:sort
               hide_state: true
               color: purple
@@ -311,6 +341,7 @@ sections:
               cards:
                 - type: tile
                   entity: script.room_scenes_rename
+                  card_mod: *tile_no_icon_on_phone
                   name: Rename
                   icon: mdi:rename-box
                   hide_state: true
@@ -322,6 +353,7 @@ sections:
                       entity_id: script.room_scenes_rename
                 - type: tile
                   entity: script.room_scenes_move_up
+                  card_mod: *tile_no_icon_on_phone
                   name: Up
                   icon: mdi:arrow-up-bold
                   hide_state: true
@@ -333,6 +365,7 @@ sections:
                       entity_id: script.room_scenes_move_up
                 - type: tile
                   entity: script.room_scenes_move_down
+                  card_mod: *tile_no_icon_on_phone
                   name: Down
                   icon: mdi:arrow-down-bold
                   hide_state: true
@@ -344,6 +377,7 @@ sections:
                       entity_id: script.room_scenes_move_down
                 - type: tile
                   entity: script.room_scenes_remove
+                  card_mod: *tile_no_icon_on_phone
                   name: Remove
                   icon: mdi:playlist-remove
                   hide_state: true
@@ -361,6 +395,8 @@ sections:
   # 4. One gallery category: tap applies the preset to the group, hold applies it with its
   #    colours shuffled across the lights (scene_presets `shuffle` option).
   #    IDs come from scene_presets' presets.json. `columns: 4` gives nine presets per row.
+  #    Long names wrap instead of ending in "..."; on phones (tiles about 120 px wide) they get
+  #    two lines at 14 px.
   - type: grid
     column_span: 3
     cards:
@@ -374,6 +410,10 @@ sections:
         aspect_ratio: "1:1"
         grid_options:
           columns: 4
+        card_mod: &gallery_title
+          style: |
+            .title { white-space: normal !important; }
+            @media (max-width: 600px) { .title { font-size: 14px !important; line-height: 17px !important; padding: 3px 0 !important; overflow-wrap: anywhere; } }
         tap_action:
           action: perform-action
           perform_action: scene_presets.apply_preset
@@ -396,6 +436,7 @@ sections:
         aspect_ratio: "1:1"
         grid_options:
           columns: 4
+        card_mod: *gallery_title
         tap_action:
           action: perform-action
           perform_action: scene_presets.apply_preset
