@@ -5,6 +5,7 @@
 - Capture can no longer break `scenes.yaml`. It follows the layout of the file (indented, `[{...}]`, empty), reads the result back before replacing the file, and writes nothing if something is off. Files broken by an older capture after a `[]` are repaired by the next one.
 - A light that is unreachable is left out of a captured scene instead of being saved as `unavailable`.
 - Shuffle and Fade work with every captured scene and gallery preset. The example package only had two palettes, and any other scene turned the lights white. The colours come from the new `room_scenes.palette` action.
+- Adding a scene that is already in the list keeps its title, icon and place.
 - Colour circles: picks the recorder has purged stay in the circles.
 - The two JavaScript files come with the component, nothing to copy or register any more.
 

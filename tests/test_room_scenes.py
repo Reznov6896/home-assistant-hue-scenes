@@ -182,6 +182,16 @@ async def test_add_move_rename_remove(hass, config_dir, hass_storage):
     assert [(s["entity"], s["title"]) for s in listed] == [
         ("scene.other", "Renamed"), ("scene.existing", "Existing")]
 
+    # Adding it again keeps the title, the icon, the colour and the place.
+    before = [dict(s) for s in _listed(hass)]
+    await hass.services.async_call(DOMAIN, "add", {"entity_id": "scene.other"}, blocking=True)
+    assert _listed(hass) == before
+    await hass.services.async_call(
+        DOMAIN, "add", {"entity_id": "scene.other", "icon": "mdi:sofa", "position": 1}, blocking=True)
+    assert [(s["entity"], s["title"]) for s in _listed(hass)] == [
+        ("scene.existing", "Existing"), ("scene.other", "Renamed")]
+    assert _listed(hass)[1]["icon"] == "mdi:sofa"
+
     await hass.services.async_call(DOMAIN, "remove", {"entity_id": "scene.other"}, blocking=True)
     assert [s["entity"] for s in _listed(hass)] == ["scene.existing"]
     # Kept in Home Assistant's storage, not next to the code.

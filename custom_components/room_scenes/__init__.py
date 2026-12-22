@@ -489,11 +489,16 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         state = hass.states.get(entity_id)
         if state is None:
             raise ServiceValidationError(f"{entity_id} does not exist")
-        if not title:
-            title = state.attributes.get("friendly_name", entity_id)
 
-        data["scenes"] = [s for s in data["scenes"] if s["entity"] != entity_id]
-        entry = {"entity": entity_id, "title": title}
+        # Already in the list: what the call doesn't say stays as it was, place included.
+        old = next((i for i, s in enumerate(data["scenes"]) if s["entity"] == entity_id), None)
+        entry = {"title": state.attributes.get("friendly_name", entity_id)}
+        if old is not None:
+            entry = data["scenes"].pop(old)
+            position = old if position is None else position
+        entry = {**entry, "entity": entity_id}
+        if title:
+            entry["title"] = title
         if icon:
             entry["icon"] = icon
         if color:

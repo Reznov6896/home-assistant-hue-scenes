@@ -66,7 +66,7 @@ The card only displays the scenes written in the dashboard YAML. `room_scenes` k
 
 | Service | Action |
 | --- | --- |
-| `room_scenes.add` | add an existing scene, at the end or at a position |
+| `room_scenes.add` | add an existing scene, at the end or at a position; if it's already in the list, only what you give changes |
 | `room_scenes.remove` | remove it from the list (the scene itself is kept) |
 | `room_scenes.rename` | change the displayed title |
 | `room_scenes.move` | move it (0 = top) |
