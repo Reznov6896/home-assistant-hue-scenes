@@ -3,7 +3,8 @@ import json
 
 import pytest
 import yaml
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 
 import custom_components.room_scenes as rs
@@ -94,6 +95,72 @@ def test_append_scene_keeps_file_and_finds_quoted_ids(tmp_path):
     assert ids == ["scene_red", "scene_red_2"]
 
 
+@pytest.mark.parametrize("empty", ["[]\n", "[]", "# my scenes\n[]  # none left\n", "", "# my scenes\n"])
+def test_append_scene_to_an_empty_list(tmp_path, empty):
+    # Home Assistant writes `[]` when the last scene is deleted in the UI.
+    path = tmp_path / "scenes.yaml"
+    path.write_text(empty, encoding="utf-8")
+    rs._append_scene(str(path), "Red", {"light.l1": {"state": "on"}})
+    text = path.read_text(encoding="utf-8")
+    assert [s["id"] for s in yaml.safe_load(text)] == ["scene_red"]
+    assert text.startswith("# my scenes\n") == empty.startswith("# my scenes\n")
+
+
+SCENE = {"id": "scene_red", "name": "Red", "entities": {"light.l1": {"state": "on", "xy_color": RED}}}
+
+
+@pytest.mark.parametrize("text", [
+    "  - id: one\n    name: One\n    entities:\n      light.l1: {state: 'on'}\n",  # indented list
+    "# top\n- id: one\n  name: One",                                                # no final newline
+    "[{id: one, name: One}]\n",                                                     # flow style
+    "[\n  {id: one, name: One},\n  {id: two, name: Two},  # last, for now\n]\n",
+    "---\n- id: one\n  name: One\n",
+    "- id: one\n  name: !secret scene_name\n",
+], ids=["indented", "no-final-newline", "flow", "flow-trailing-comma", "document-start", "secret"])
+def test_append_scene_follows_the_layout_of_the_file(tmp_path, text):
+    path = tmp_path / "scenes.yaml"
+    path.write_text(text, encoding="utf-8")
+    before = rs._parse_scenes(text)
+    rs._append_scene(str(path), "Red", SCENE["entities"])
+    after = path.read_text(encoding="utf-8")
+    assert rs._parse_scenes(after) == [*before, SCENE]
+    assert after.startswith(text.rstrip("]\n"))  # nothing before the new scene has moved
+
+
+def test_append_scene_keeps_windows_line_endings(tmp_path):
+    path = tmp_path / "scenes.yaml"
+    path.write_bytes(b"- id: one\r\n  name: One\r\n")
+    rs._append_scene(str(path), "Red", SCENE["entities"])
+    data = path.read_bytes()
+    assert data.startswith(b"- id: one\r\n  name: One\r\n")
+    assert data.count(b"\n") == data.count(b"\r\n")
+    assert len(yaml.safe_load(data)) == 2
+
+
+def test_append_scene_repairs_a_file_broken_by_1_3_0(tmp_path):
+    path = tmp_path / "scenes.yaml"
+    path.write_text("[]\n\n- id: scene_red\n  name: Red\n  entities: {}\n", encoding="utf-8")
+    rs._append_scene(str(path), "Red", SCENE["entities"])
+    ids = [s["id"] for s in yaml.safe_load(path.read_text(encoding="utf-8"))]
+    assert ids == ["scene_red", "scene_red_2"]
+
+
+@pytest.mark.parametrize("text", [
+    "- id: one\n  name: [broken\n",
+    "one:\n  name: not a list\n",
+    "!include_dir_merge_list scenes\n",
+    "- just text\n",
+    "- id: one\n  name: One\n...\n",
+], ids=["invalid", "mapping", "include", "not-a-scene", "document-end"])
+def test_append_scene_leaves_a_file_it_cannot_extend(tmp_path, text):
+    path = tmp_path / "scenes.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(HomeAssistantError, match="Nothing was captured and .* was not changed"):
+        rs._append_scene(str(path), "Red", SCENE["entities"])
+    assert path.read_text(encoding="utf-8") == text
+    assert list(tmp_path.iterdir()) == [path]
+
+
 # ---- the component in Home Assistant ----
 
 async def test_add_move_rename_remove(hass, config_dir, hass_storage):
@@ -177,6 +244,24 @@ async def test_capture_skips_configured_group(hass, config_dir):
     assert list(captured["entities"]) == ["light.l1"]
 
 
+async def test_capture_skips_unreachable_lights(hass, config_dir, caplog):
+    await _setup(hass, config_dir)
+    hass.states.async_set("light.l2", "unavailable")
+    await hass.services.async_call(DOMAIN, "capture", {"name": "One left"}, blocking=True)
+    captured = yaml.safe_load((config_dir / "scenes.yaml").read_text(encoding="utf-8"))[-1]
+    assert list(captured["entities"]) == ["light.l1"]
+    assert "light.l2 is unavailable, left out of One left" in caplog.text
+
+
+async def test_capture_with_every_light_unreachable_fails(hass, config_dir):
+    await _setup(hass, config_dir)
+    for light in LIGHTS:
+        hass.states.async_set(light, "unavailable")
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "capture", {"name": "Nothing"}, blocking=True)
+    assert (config_dir / "scenes.yaml").read_text(encoding="utf-8") == SCENES_YAML
+
+
 async def test_capture_without_lights_fails(hass, config_dir):
     await _setup(hass, config_dir, {})
     with pytest.raises(ServiceValidationError):
@@ -242,3 +327,50 @@ async def test_yaml_lights_are_not_stored(hass, config_dir, hass_storage):
     await _setup(hass, config_dir)
     await hass.services.async_call(DOMAIN, "add", {"entity_id": "scene.existing"}, blocking=True)
     assert hass_storage[DOMAIN]["data"]["lights"] == []
+
+
+# ---- colours of a scene, for Shuffle and Fade ----
+
+PRESETS = {"categories": [], "presets": [
+    {"id": "a6ba3a6e", "name": "Two", "bri": 120, "lights": [{"x": 0.1532, "y": 0.0476}, {"x": 0.3557, "y": 0.3352}]}]}
+
+
+@pytest.fixture
+def presets(config_dir):
+    folder = config_dir / "custom_components" / "scene_presets"
+    folder.mkdir(parents=True)
+    (folder / "presets.json").write_text(json.dumps(PRESETS), encoding="utf-8")
+
+
+async def _palette(hass, scene):
+    return await hass.services.async_call(
+        DOMAIN, "palette", {"scene": scene}, blocking=True, return_response=True)
+
+
+async def test_palette(hass, config_dir, presets):
+    await _setup(hass, config_dir)
+    # The group is left out: it lists its members.
+    assert await _palette(hass, "scene.existing") == {"colors": [RED], "lights": LIGHTS}
+    assert (await _palette(hass, "a6ba3a6e"))["colors"] == [[0.1532, 0.0476], [0.3557, 0.3352]]
+    for unknown in ("scene.from_another_integration", "no-such-preset", "unknown"):
+        assert (await _palette(hass, unknown))["colors"] == []
+
+
+async def test_palette_without_scene_presets(hass, config_dir):
+    await _setup(hass, config_dir)
+    assert (await _palette(hass, "a6ba3a6e"))["colors"] == []
+
+
+# ---- JavaScript files ----
+
+async def test_js_files_are_served_and_loaded(hass, config_dir, hass_client_no_auth):
+    assert await async_setup_component(hass, "http", {})
+    hass.config.components.add("frontend")  # its page is not needed here, only its list of modules
+    hass.data[DATA_EXTRA_MODULE_URL] = loaded = set()
+    await _setup(hass, config_dir)
+    client = await hass_client_no_auth()
+    assert len(loaded) == 2
+    for url in loaded:
+        answer = await client.get(url)
+        assert answer.status == 200
+        assert "customElements" in await answer.text()

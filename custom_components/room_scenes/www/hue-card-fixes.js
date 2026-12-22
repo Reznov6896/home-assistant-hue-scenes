@@ -2,8 +2,8 @@
 //
 // WHY HERE: `www/community/` belongs to HACS. When HACS updates or reinstalls the card, it
 //    replaces its files, and a fix written into its bundle disappears silently.
-//    This module lives at the ROOT of `www/`, which HACS never touches: it patches the card
-//    at load time, without modifying its file.
+//    This module is loaded by the room_scenes component: it patches the card at load time,
+//    without modifying its file.
 //
 // === FIX 1 — lights pushed to the bottom on phones =========================================
 // The card ships:
@@ -33,7 +33,7 @@
 //    called by the card and by Lit: patching those works.
 //
 // CHECK: in the browser console, `window.__hueCardFixes` lists the hooks in place.
-// ROLLBACK: remove the /local/hue-card-fixes.js dashboard resource.
+// ROLLBACK: remove the file name from JS_FILES in custom_components/room_scenes/__init__.py.
 
 const MARKER = 'hue-card-fix-mobile-lights';
 
@@ -46,7 +46,9 @@ const CSS = `
   }
 }`;
 
-window.__hueCardFixes = { loaded: true, hooks: [], applied: 0, closes_recovered: 0 };
+// a copy may still be registered as /local/hue-card-fixes.js (up to 1.3.0): patch only once
+const first = !window.__hueCardFixes;
+if (first) window.__hueCardFixes = { loaded: true, hooks: [], applied: 0, closes_recovered: 0 };
 
 function apply(el) {
   const sr = el && el.shadowRoot;
@@ -58,7 +60,7 @@ function apply(el) {
   window.__hueCardFixes.applied++;
 }
 
-customElements.whenDefined('hue-dialog').then(() => {
+if (first) customElements.whenDefined('hue-dialog').then(() => {
   const C = customElements.get('hue-dialog');
   if (!C || !C.prototype) return;
 

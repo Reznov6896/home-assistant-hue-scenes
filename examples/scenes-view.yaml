@@ -6,8 +6,7 @@
 #   3. The management menu (Add / Capture current state / Move & rename), each one opening its panel.
 #   4. The gallery: one grid per category (only two presets shown here).
 # Requirements: hue-like-light-card (Gh61), auto-entities (thomasloven), the scene_presets
-# integration (Hypfer) for the gallery, the room_scenes component, www/scene-select-row.js
-# declared as a dashboard resource (JavaScript module), and the three packages of examples/
+# integration (Hypfer) for the gallery, the room_scenes component, and the three packages of examples/
 # (the "*_visible" toggles live in effects-package.yaml and management-package.yaml).
 # The `card_mod:` blocks are layout tweaks (phone layout, a taller room card) and need card-mod
 # (thomasloven); without it they are ignored and the page still works.

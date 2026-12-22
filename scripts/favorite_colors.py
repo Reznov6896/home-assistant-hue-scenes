@@ -5,6 +5,8 @@ Runs inside Home Assistant (a `shell_command`, see examples/favorite-colors-pack
 Source: `light.turn_on` calls made by a user (dashboard, mobile app) with a colour, read from the
 recorder database (`call_service` events). Scenes, scripts, automations and remotes have no user
 in their context, so they are left out. Whites (colour temperature slider) don't count, colours only.
+The recorder forgets events after `purge_keep_days` (10 by default), so colours that are already in
+the circles stay there until newer picks push them out.
 Until you have picked 8 colours, the list is completed with Home Assistant's default circles
 (4 fixed colours, then 4 whites spread between the light's min and max colour temperature).
 
@@ -30,7 +32,7 @@ DEFAULT_COLOURS = [[127, 172, 255], [215, 150, 255], [255, 158, 243], [255, 110,
 N = 8
 BURST_S = 1.5      # dragging the colour wheel = one colour (the last one of the burst)
 MIN_GAP = 30       # two colours closer than this (RGB distance) count as the same
-DAYS = 180
+DAYS = 180         # how far back to look; the recorder rarely keeps that much
 
 
 def colour_rgb(sd):
@@ -108,6 +110,16 @@ def recent_colours(db_path, lights):
     return recent, read, len(calls)
 
 
+def with_kept(recent, current):
+    """`recent`, completed with the colours already in the circles of the lights: the recorder may have purged them."""
+    out = list(recent)
+    for fav in current:
+        c = [int(v) for v in fav.get("rgb_color") or []]
+        if len(c) == 3 and c not in DEFAULT_COLOURS and not any(close(c, r) for r in out):
+            out.append(c)
+    return out[:N]
+
+
 def list_for(state, recent):
     fav = [{"rgb_color": c} for c in recent]
     for c in DEFAULT_COLOURS:
@@ -161,6 +173,9 @@ async def main(args):
 
             states = {e["entity_id"]: e for e in (await call({"type": "get_states"}))["result"]}
             reg = (await call({"type": "config/entity_registry/get_entries", "entity_ids": lights}))["result"]
+            if not args.reset:
+                recent = with_kept(recent, [f for eid in lights for f in (
+                    ((reg.get(eid) or {}).get("options") or {}).get("light") or {}).get("favorite_colors") or []])
             changed, errors = 0, 0
             for eid in lights:
                 if eid not in states or not reg.get(eid):

@@ -1,4 +1,5 @@
 """The examples are real Home Assistant configuration: check them the way HA does."""
+import json
 import re
 import shutil
 from pathlib import Path
@@ -38,7 +39,7 @@ async def test_packages_pass_check_config(hass, tmp_path):
     assert not res.errors, [str(e) for e in res.errors]
     assert not res.warnings, [str(w) for w in res.warnings]
     for domain in ("automation", "script", "input_boolean", "input_number", "input_select",
-                   "input_text", "input_datetime", "template", "shell_command", "room_scenes"):
+                   "input_text", "input_datetime", "shell_command", "room_scenes"):
         assert domain in res, domain
     # An invalid automation or script is not an error for check_config: HA keeps it, marked.
     automations = res["automation"]
@@ -71,3 +72,9 @@ def test_thumbnails_referenced_exist():
         assert (ROOT / "thumbnails" / "scene_presets" / f"{preset}.jpeg").exists(), preset
     for tile in re.findall(r"/local/scene_tiles/(solid_[a-z0-9_]+\.jpeg)", text):
         assert (ROOT / "thumbnails" / "solid-tiles" / tile).exists(), tile
+
+
+def test_version_is_the_one_of_the_changelog():
+    manifest = json.loads((ROOT / "custom_components" / "room_scenes" / "manifest.json").read_text(encoding="utf-8"))
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert re.search(r"^## (\S+)", changelog, re.MULTILINE)[1] == manifest["version"]

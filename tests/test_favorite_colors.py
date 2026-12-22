@@ -69,3 +69,12 @@ def test_recent_colours_only_user_picks(tmp_path):
     recent, read, ncol = fc.recent_colours(str(db), {"light.a"})
     assert recent == [[120, 0, 200], [0, 0, 255], [255, 0, 0]]
     assert read == 7  # the call without a user is not even read
+
+
+def test_colours_purged_from_the_recorder_stay_in_the_circles():
+    circles = [{"rgb_color": [120, 0, 200]}, {"rgb_color": [255, 0, 0]}, {"rgb_color": fc.DEFAULT_COLOURS[0]},
+               {"color_temp_kelvin": 2000}]
+    # a new pick goes first, a default circle or a white is not a pick, the same colour is not kept twice
+    assert fc.with_kept([[0, 200, 0]], circles + circles) == [[0, 200, 0], [120, 0, 200], [255, 0, 0]]
+    assert fc.with_kept([[251, 0, 0]], circles) == [[251, 0, 0], [120, 0, 200]]
+    assert len(fc.with_kept([[i * 60, 0, 0] for i in range(4)], [{"rgb_color": [0, i * 40, 250]} for i in range(7)])) == fc.N

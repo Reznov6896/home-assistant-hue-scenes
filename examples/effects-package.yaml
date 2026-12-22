@@ -7,7 +7,10 @@
 #   so a timer never re-arms itself after a restart.
 # - Last applied scene: remembered on every scene or preset applied FROM THE UI (user context),
 #   which also stops a running Fade.
-# Example entities: light.living_room_1..7 and their group light.living_room_all.
+# - Colours: room_scenes.palette reads them from scenes.yaml or from the gallery presets, and gives the
+#   lights listed under `room_scenes: lights:` in configuration.yaml. A scene it doesn't know (made by
+#   another integration, or without colours) leaves the lights alone and stops Fade.
+# Example entity: light.living_room_all, the group turned off by the sleep timer.
 
 input_boolean:
   fade_active:
@@ -52,32 +55,25 @@ input_text:
     name: Last applied scene
     max: 64
 
-# Palette of each scene / preset: xy colours, one per light. Key = scene entity_id or
-# scene_presets preset_id. Two entries shown; build yours from scenes.yaml and the
-# integration's presets.json.
-template:
-  - sensor:
-      - name: Scene palettes
-        unique_id: scene_palettes
-        state: ok
-        attributes:
-          colors: >-
-            {{ {
-              'scene.red': {'colors': [[0.6915, 0.3083]], 'bri': 255},
-              'a6ba3a6e-1e3a-41fd-84f2-f7b021935deb': {'colors': [[0.1532, 0.0476], [0.2108, 0.2047], [0.3557, 0.3352]], 'bri': 120}
-            } }}
-
 script:
   shuffle_colors:
     alias: Shuffle
     icon: mdi:shuffle-variant
     mode: single
     sequence:
+    - action: room_scenes.palette
+      data:
+        scene: "{{ states('input_text.last_applied_scene') }}"
+      response_variable: palette
+    - if: "{{ not (palette.colors and palette.lights) }}"
+      then:
+      - stop: No colours known for the last applied scene, or no lights under room_scenes
     - action: script.turn_on
       target:
         entity_id: script.apply_shuffled_colors
       data:
         variables:
+          palette: "{{ palette }}"
           transition: 0.5
     - delay:
         milliseconds: 500
@@ -108,6 +104,16 @@ script:
     icon: mdi:transition
     mode: restart
     sequence:
+    - action: room_scenes.palette
+      data:
+        scene: "{{ states('input_text.last_applied_scene') }}"
+      response_variable: palette
+    - if: "{{ not (palette.colors and palette.lights) }}"
+      then:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.fade_active
+      - stop: No colours known for the last applied scene, or no lights under room_scenes
     - repeat:
         while:
         - condition: state
@@ -119,6 +125,7 @@ script:
             entity_id: script.apply_shuffled_colors
           data:
             variables:
+              palette: "{{ palette }}"
               transition: "{{ states('input_number.fade_transition') | float(2) }}"
         - delay: "{{ states('input_number.fade_interval') | float(10) }}"
 
@@ -127,30 +134,24 @@ script:
     alias: Apply shuffled colours (internal)
     mode: single
     fields:
+      palette:
+        description: Response of room_scenes.palette (colors, lights)
+        example: "{'colors': [[0.6915, 0.3083]], 'lights': ['light.living_room_1']}"
       transition:
         description: Colour transition duration (seconds)
         example: 2
     sequence:
     - variables:
-        scene_key: "{{ states('input_text.last_applied_scene') }}"
-        source: "{{ (state_attr('sensor.scene_palettes', 'colors') or {}).get(scene_key) }}"
-        palette: "{{ (source.colors if source else [[0.323, 0.329]]) | shuffle }}"
+        colors: "{{ palette.colors | shuffle }}"
         duration: "{{ transition | default(2) | float(2) }}"
     - repeat:
-        for_each:
-        - light.living_room_1
-        - light.living_room_2
-        - light.living_room_3
-        - light.living_room_4
-        - light.living_room_5
-        - light.living_room_6
-        - light.living_room_7
+        for_each: "{{ palette.lights }}"
         sequence:
         - action: light.turn_on
           target:
             entity_id: "{{ repeat.item }}"
           data:
-            xy_color: "{{ palette[(repeat.index - 1) % (palette | length)] }}"
+            xy_color: "{{ colors[(repeat.index - 1) % (colors | length)] }}"
             transition: "{{ duration }}"
 
   sleep_timer:

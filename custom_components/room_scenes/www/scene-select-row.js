@@ -8,7 +8,7 @@
 // Clicking the name keeps the same `tap_action`.
 // Limitation: `hui-generic-entity-row` and `ha-button` are HA internals, not a public API;
 // a future version may change them.
-// Resource: /local/scene-select-row.js (outside www/community/, so safe from HACS updates).
+// Loaded by the room_scenes component, no dashboard resource to add.
 class SceneSelectRow extends HTMLElement {
   setConfig(config) {
     if (!config || !config.entity) throw new Error('entity required');

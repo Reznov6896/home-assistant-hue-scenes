@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: pipx run --spec yamllint==1.38.0 yamllint --strict .
-      - run: for f in www/*.js; do node --check "$f"; done
+      - run: for f in custom_components/room_scenes/www/*.js; do node --input-type=module --check < "$f" || exit 1; done
 
   markdown:
     runs-on: ubuntu-latest

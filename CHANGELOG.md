@@ -1,0 +1,35 @@
+# Changelog
+
+## 1.4.0
+
+- Capture can no longer break `scenes.yaml`. It follows the layout of the file (indented, `[{...}]`, empty), reads the result back before replacing the file, and writes nothing if something is off. Files broken by an older capture after a `[]` are repaired by the next one.
+- A light that is unreachable is left out of a captured scene instead of being saved as `unavailable`.
+- Shuffle and Fade work with every captured scene and gallery preset. The example package only had two palettes, and any other scene turned the lights white. The colours come from the new `room_scenes.palette` action.
+- Colour circles: picks the recorder has purged stay in the circles.
+- The two JavaScript files come with the component, nothing to copy or register any more.
+
+When you update from 1.3.0:
+
+- Remove the two dashboard resources `/local/scene-select-row.js` and `/local/hue-card-fixes.js` and their files in `www/`. If you leave them, everything still works.
+- Copy `examples/effects-package.yaml` again if you use Shuffle or Fade. Your own copy keeps working as it is. The new one takes its lights from `room_scenes: lights:` in `configuration.yaml` and no longer needs `sensor.scene_palettes`.
+
+## 1.3.0
+
+- The scene list lives in `.storage/room_scenes`. An existing `room_scenes.json` is imported once and kept as `room_scenes.json.imported`.
+- New options under `room_scenes:` in `configuration.yaml`: `lights`, `group`, `manage_select`.
+- Capture works when a light is off and uses the entity_id Home Assistant created.
+- Scenes view: phone layout, taller room card.
+- Can be added to HACS as a custom repository.
+
+## 1.2.0
+
+- The colour circles of a light's dialog follow your last 8 picked colours (optional script and package).
+
+## 1.1.0
+
+- Scenes page: the settings and management panels open from tiles.
+- New lights view.
+
+## 1.0.0
+
+- First release.

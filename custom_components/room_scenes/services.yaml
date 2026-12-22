@@ -72,3 +72,12 @@ capture:
     color:
       selector:
         text:
+palette:
+  name: Get the colours of a scene
+  description: Returns the xy colours of a scene or gallery preset, and the lights to put them on.
+  fields:
+    scene:
+      required: true
+      description: A scene.* entity ID, or the ID of a scene_presets preset.
+      selector:
+        text:
