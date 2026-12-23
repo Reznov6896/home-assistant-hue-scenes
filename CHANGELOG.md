@@ -5,14 +5,18 @@
 - Capture can no longer break `scenes.yaml`. It follows the layout of the file (indented, `[{...}]`, empty), reads the result back before replacing the file, and writes nothing if something is off. Files broken by an older capture after a `[]` are repaired by the next one.
 - A light that is unreachable is left out of a captured scene instead of being saved as `unavailable`.
 - Shuffle and Fade work with every captured scene and gallery preset. The example package only had two palettes, and any other scene turned the lights white. The colours come from the new `room_scenes.palette` action.
+- Fade stops when the lights are turned off (sleep timer, dimmer, on/off tile). It used to turn them back on. A light you turn off by hand stays off.
+- Fade no longer shows as active after a restart.
+- Management panel: a renamed scene stays selected, nothing is selected after a removal, and a scene made in Home Assistant shows up in the Add dropdown right away.
+- The light group of `scene-list-package.yaml` really is `light.living_room_all`, the entity the views, the sleep timer and the dimmer use. Before, Home Assistant named it `light.living_room_all_lights`.
 - Adding a scene that is already in the list keeps its title, icon and place.
-- Colour circles: picks the recorder has purged stay in the circles.
+- Colour circles: picks the recorder has purged stay in the circles, and the script works on installations with thousands of entities.
 - The two JavaScript files come with the component, nothing to copy or register any more.
 
 When you update from 1.3.0:
 
 - Remove the two dashboard resources `/local/scene-select-row.js` and `/local/hue-card-fixes.js` and their files in `www/`. If you leave them, everything still works.
-- Copy `examples/effects-package.yaml` again if you use Shuffle or Fade. Your own copy keeps working as it is. The new one takes its lights from `room_scenes: lights:` in `configuration.yaml` and no longer needs `sensor.scene_palettes`.
+- Copy `examples/effects-package.yaml` and `examples/scene-list-package.yaml` again. Your own copies keep working, without the Fade and dropdown fixes. If you had put `light.living_room_all_lights` in your files, keep the old `name:` of the group. The new `effects-package.yaml` takes its lights from `room_scenes: lights:` in `configuration.yaml` and no longer needs `sensor.scene_palettes`.
 
 ## 1.3.0
 

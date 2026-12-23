@@ -56,7 +56,7 @@ sections:
         icon: mdi:floor-lamp-torchiere
       - type: tile
         entity: light.living_room_2
-        name: Iris
+        name: Floor lamp
         icon: mdi:lava-lamp
         vertical: true
         state_content: brightness
@@ -84,7 +84,7 @@ sections:
               ha-tile-info > span:not(.primary) { font-size: 24px !important; font-weight: 300 !important; line-height: 1.25 !important; font-variant-numeric: tabular-nums; }
       - type: tile
         entity: light.living_room_1
-        name: Table lamp
+        name: Desk lamp
         icon: mdi:desk-lamp
         vertical: true
         state_content: brightness
@@ -142,7 +142,7 @@ sections:
         icon: mdi:lamp
       - type: tile
         entity: light.living_room_3
-        name: Go kitchen
+        name: Go 1
         icon: mdi:lamp
         vertical: true
         state_content: brightness
@@ -153,7 +153,7 @@ sections:
         card_mod: *glow
       - type: tile
         entity: light.living_room_4
-        name: Go bathroom
+        name: Go 2
         icon: mdi:lamp
         vertical: true
         state_content: brightness

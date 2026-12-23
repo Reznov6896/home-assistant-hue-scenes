@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 from homeassistant.helpers.check_config import async_check_ha_config_file
+from homeassistant.setup import async_setup_component
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ["scene-list-package", "management-package", "effects-package",
@@ -53,17 +54,15 @@ async def test_packages_pass_check_config(hass, tmp_path):
 
 
 def test_scene_list_counts():
-    """SCENES.md: each category holds the number of presets its heading says; 137 in 20."""
+    """SCENES.md and the README give the same totals, and each category holds what its heading says."""
     text = (ROOT / "SCENES.md").read_text(encoding="utf-8")
-    gallery = text.split("## Gallery (137 presets)", 1)[1]
-    cats = re.findall(r"^### (.+) \((\d+)\)\n\n(.+)$", gallery, re.MULTILINE)
-    assert len(cats) == 20
+    cats = re.findall(r"^## (.+) \((\d+)\)\n\n(.+)$", text, re.MULTILINE)
     for name, count, line in cats:
         assert len(line.split(" · ")) == int(count), name
-    assert sum(int(c) for _, c, _ in cats) == 137
-    room = re.findall(r"^\d+\. ", text.split("## Room card", 1)[1].split("## Gallery")[0],
-                      re.MULTILINE)
-    assert len(room) == 35
+    total = sum(int(c) for _, c, _ in cats)
+    assert f"The {total} gallery presets" in text
+    assert f"in {len(cats)} categories" in text
+    assert f"{total} presets in {len(cats)} categories" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_thumbnails_referenced_exist():
@@ -78,3 +77,13 @@ def test_version_is_the_one_of_the_changelog():
     manifest = json.loads((ROOT / "custom_components" / "room_scenes" / "manifest.json").read_text(encoding="utf-8"))
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert re.search(r"^## (\S+)", changelog, re.MULTILINE)[1] == manifest["version"]
+
+
+async def test_the_light_group_has_the_name_the_examples_use(hass):
+    """Home Assistant makes the entity ID from the name: the tiles, the sleep timer and the dimmer use that ID."""
+    package = yaml.safe_load((ROOT / "examples" / "scene-list-package.yaml").read_text(encoding="utf-8"))
+    assert await async_setup_component(hass, "light", {"light": package["light"]})
+    await hass.async_block_till_done()
+    groups = {i for p in (ROOT / "examples").glob("*.yaml")
+              for i in re.findall(r"\blight\.living_room_[a-z]\w*", p.read_text(encoding="utf-8"))}
+    assert groups == set(hass.states.async_entity_ids("light"))

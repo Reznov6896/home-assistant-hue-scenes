@@ -1,6 +1,6 @@
 # Philips Hue scenes in Home Assistant without the Hue Bridge (ZHA)
 
-Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: two dashboard pages replace the Hue app, with 137 Hue-style scene presets, your own scenes captured from the current lights, Fade and Shuffle dynamic scenes, a sleep timer and the Hue dimmer switch. No bridge, no account, no cloud.
+Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: two dashboard pages replace the Hue app, with 146 Hue-style scene presets, your own scenes captured from the current lights, Fade and Shuffle dynamic scenes, a sleep timer and the Hue dimmer switch. No bridge, no account, no cloud.
 
 > Configuration and a small custom component (`room_scenes`) to adapt to your own lights, not a one-click integration.
 
@@ -9,12 +9,12 @@ Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: 
 ![Architecture: Hue lights and dimmer on ZHA, room_scenes, scene_presets and the two dashboard pages](architecture.svg)
 
 <details>
-<summary>More screenshots (the UI in the screenshots is French; the dark theme with a pure black background is a custom one, not part of this repo)</summary>
+<summary>More screenshots (example views of this repo, demo lights, default dark theme)</summary>
 
 | | |
 | --- | --- |
-| ![Controls and management](screenshots/scenes-page-1.jpg) | ![Add / capture](screenshots/manage-add-capture.jpg) |
-| ![Room card](screenshots/room-card.jpg) | ![Lights page](screenshots/lights.png) |
+| ![Fade settings, sleep timer and the move/rename panel](screenshots/scenes-page-1.jpg) | ![Add and capture panels](screenshots/manage-add-capture.jpg) |
+| ![Room card opened: scenes and lights](screenshots/room-card.jpg) | ![Lights page](screenshots/lights.png) |
 | ![Gallery 1](screenshots/scenes-page-2.jpg) | ![Gallery 2](screenshots/scenes-page-3.jpg) |
 
 </details>
@@ -24,7 +24,7 @@ Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: 
 | Hue app | Here | Provided by |
 | --- | --- | --- |
 | Lights on/off, brightness, colour | **Lights** page: one tile per light + the group; a lit light tints its tile with its real colour | native HA cards + `card-mod` (optional) |
-| Scene gallery | 137 presets in 20 categories; hold = colours shuffled across lights | `scene_presets` |
+| Scene gallery | 146 presets in 23 categories; hold = colours shuffled across lights | `scene_presets` |
 | Own scenes, save current state | Hue-app-style room card + panels to add, capture, rename, move, remove, folded behind a menu | `hue-like-light-card` + **`room_scenes`** (this repo) |
 | Dynamic scenes | **Fade** (colours rotate, interval 3–60 s, transition 0.5–10 s) and **Shuffle**, with the colours of any captured scene or gallery preset | scripts + **`room_scenes`** (this repo) |
 | Dimmer switch | 4 buttons mapped to automations | automations (this repo) |
@@ -77,9 +77,7 @@ The card only displays the scenes written in the dashboard YAML. `room_scenes` k
 
 **Unreachable lights.** A light that is unavailable is left out of the capture, with a warning in the log. If none is reachable, the capture fails.
 
-**Swatch colour.** An added or captured scene gets the dominant hue of its lights that are on (weighted by number of lights × brightness), at full saturation. Additive mixing was rejected: it washes multicolour scenes out to near white. For a single-colour scene, an icon with a colour shows a white dot (the card paints icons white), so the component generates a 400 × 400 solid image and attaches it via a package file it writes itself. Hand-made images are never overwritten; incomplete swatches are fixed at startup.
-
-**`force_update=True` is required.** The component rebuilds its attributes from a list it mutates in place; Home Assistant compared old and new state, found them equal (same objects) and silently dropped the update.
+**Swatch colour.** An added or captured scene gets the dominant hue of its lights that are on (weighted by number of lights × brightness), at full saturation. A single-colour scene gets a solid 400 × 400 image, attached through a package file the component writes itself. Hand-made images are never overwritten; incomplete swatches are fixed at startup.
 
 **Select row.** In the move/rename panel, tapping a row must select the scene, not activate it. The native scene row always activates (its button ignores the configured action), and the `button` row loses the scene picture. [`scene-select-row.js`](custom_components/room_scenes/www/scene-select-row.js) rebuilds the native row (picture + button) and only changes what the button does.
 
@@ -89,16 +87,17 @@ The card only displays the scenes written in the dashboard YAML. `room_scenes` k
 
 Two bugs of `hue-like-light-card`, the second one is fixed in the card since v1.12.0:
 
-1. **Phone layout**: below 450 px the card positions the lights row 30 px from the bottom of its dialog, through a class it sets permanently; at that width HA opens dialogs fullscreen, so the row sticks to the bottom of the screen. Measured with the rule forced on desktop: scenes→lights gap 17 px → −167 px, back to 17 px with the fix.
-2. **`TypeError` on close** (before v1.12.0): closing the dialog with browser back called `close()` on an element that had no such method. On newer versions this part of the fix has nothing to do.
+1. Phone layout: below 450 px the lights row of the card's dialog sticks to the bottom of the screen, far from its title.
+2. `TypeError` on close, before v1.12.0: closing the dialog with browser back. On newer versions this part of the fix has nothing to do.
 
-HACS replaces `www/community/` on every update, so a fix written there disappears silently. [`hue-card-fixes.js`](custom_components/room_scenes/www/hue-card-fixes.js) comes with `room_scenes` and patches the card at load time: CSS added to the card's stylesheet and in `firstUpdated`, and `close()` **wrapped** (original first, author's `onDialogClose()` fallback only on failure). Patching `connectedCallback` after `customElements.define()` has no effect (lifecycle callbacks are read once at registration). Check: `window.__hueCardFixes` in the console. Rollback: take the file out of `JS_FILES` in `custom_components/room_scenes/__init__.py`.
+HACS replaces `www/community/` on every update, so a fix written there disappears. [`hue-card-fixes.js`](custom_components/room_scenes/www/hue-card-fixes.js) comes with `room_scenes` and patches the card when it loads. To check it, type `window.__hueCardFixes` in the browser console. To remove it, take the file out of `JS_FILES` in `custom_components/room_scenes/__init__.py`.
 
 ## Shuffle, Fade, sleep timer
 
 - The last scene or preset applied **from the UI** is stored (`input_text.last_applied_scene`); applying a scene also stops Fade.
 - Shuffle and Fade ask `room_scenes.palette` for the colours of that scene, and apply them to the lights listed under `room_scenes: lights:`. A scene without known colours (made by another integration, for example) leaves the lights alone and stops Fade.
-- Fade is a script loop with an adjustable delay: an automation's time-pattern trigger cannot read a helper. Shuffle keeps the brightness set by hand.
+- Fade starts with every light. After that it leaves alone the lights you turn off, and stops when they are all off. It is off after a restart.
+- Shuffle and Fade keep the brightness set by hand.
 - Sleep timer: the slider counts down; after a restart it is back to 0 and only a user action starts it.
 
 ## Colour circles that follow your picks
@@ -120,7 +119,7 @@ The Hue dimmer (RWL022) has no button entity under ZHA: presses arrive as `zha_e
 | Down | 3 cool whites: 6500 K 50 %, 6500 K 100 %, 4000 K 100 % | reserved |
 | + / − | brightness ±12 %, light by light | reserved |
 
-The cycle is decided on the **actual** light state, not a counter (a counter stayed at 0 after the lights were turned off another way). Lights off → step 1; > 30 min since last press → step 1 (step 2 if already there); presses within 10 s → next step. The last-press time is a separate `input_datetime`: setting an entity to its current value does not update `last_updated`. Long press is detected on release (the dimmer classifies it).
+The cycle looks at the actual light state. Lights off → step 1; > 30 min since last press → step 1 (step 2 if already there); presses within 10 s → next step. Long press is detected on release (the dimmer classifies it).
 
 ## Migration notes (bridge → ZHA)
 
@@ -133,7 +132,7 @@ The cycle is decided on the **actual** light state, not a counter (a counter sta
 
 ## Compatibility and limits
 
-- Built on Home Assistant 2026.12.2 (container) with ZHA, 7 Hue lights and a Hue dimmer (RWL022). The automated tests run against Home Assistant 2026.10.4, the version of the latest `pytest-homeassistant-custom-component`. The component's changes since 1.3.0 are covered by those tests; they have not run on the original installation yet.
+- Built on Home Assistant 2026.12.2 (container) with ZHA, 7 Hue lights and a Hue dimmer (RWL022). The automated tests run on that version too. The changes since 1.3.0 are covered by those tests and were run once in a separate Home Assistant with fake lights, not on real lights yet.
 - One list per installation: `room_scenes` drives one room card. A second room would need a modified copy of the component (another domain and sensor name).
 - `scene-select-row.js` rebuilds HA's native scene row from two internals (`hui-generic-entity-row`, `ha-button`), not a public API; a frontend update can break it. Only the list of the move/rename panel uses it.
 - `hue-card-fixes.js` targets `hue-like-light-card` as it is today; if the card changes its dialog, the fixes stop applying (nothing breaks, `window.__hueCardFixes` shows which hooks are in place).

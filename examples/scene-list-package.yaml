@@ -7,7 +7,7 @@
 # Group of the 7 lights: one entity to turn everything on, off or dim.
 light:
   - platform: group
-    name: Living room (all lights)
+    name: Living room all   # makes light.living_room_all
     unique_id: living_room_all
     entities:
       - light.living_room_1
