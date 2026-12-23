@@ -39,19 +39,35 @@ automation:
       entity_id: sensor.room_scenes_list
     - trigger: homeassistant
       event: start
+    # a scene was made, renamed or deleted in Home Assistant
+    - trigger: event
+      event_type: scene_reloaded
     actions:
     - variables:
+        selected: '{{ states(''input_select.room_scenes_manage'').split('' || '')[-1] }}'
         current_entities: '{{ state_attr(''sensor.room_scenes_list'', ''list'') |
           default([]) | map(attribute=''entity'') | list }}'
-    # "Manage": the scenes in the list.
+    # "Manage": the scenes in the list. "(none)" stays first: Home Assistant falls back to the first option when
+    # the selected one goes away, and Remove would then point at another scene.
     - action: input_select.set_options
       target:
         entity_id: input_select.room_scenes_manage
       data:
-        options: '{{ (zip(state_attr(''sensor.room_scenes_list'', ''list'') | default([])
+        options: '{{ [''(none)''] + (zip(state_attr(''sensor.room_scenes_list'', ''list'') | default([])
           | map(attribute=''title'') | list, state_attr(''sensor.room_scenes_list'',
           ''list'') | default([]) | map(attribute=''entity'') | list) | map(''join'',
-          '' || '') | list) or [''(none)''] }}'
+          '' || '') | list) }}'
+    # An option holds the title: after a rename, select the same scene again.
+    - variables:
+        again: '{{ state_attr(''input_select.room_scenes_manage'', ''options'') | select(''search'', '' [|][|] '' ~
+          selected ~ ''$'') | list }}'
+    - if: '{{ again and not is_state(''input_select.room_scenes_manage'', again[0]) }}'
+      then:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.room_scenes_manage
+        data:
+          option: '{{ again[0] }}'
     # "Add": every HA scene not in the list yet.
     - action: input_select.set_options
       target:
@@ -61,4 +77,4 @@ automation:
           | list) | map(attribute=''name'') | list, (states.scene | rejectattr(''entity_id'',
           ''in'', current_entities) | list) | map(attribute=''entity_id'') | list) |
           map(''join'', '' || '') | list) or [''(none)''] }}'
-    mode: single
+    mode: queued

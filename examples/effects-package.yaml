@@ -3,6 +3,7 @@
 # - Shuffle: one random distribution of the last applied scene's colours across the lights.
 # - Fade: Shuffle in a loop, with an adjustable interval (3-60 s) and transition (0.5-10 s).
 #   A script loop is used because an automation's time-pattern trigger cannot read a helper.
+#   It starts with every light, then leaves alone the ones that were turned off, and stops when all of them are.
 # - Sleep timer: 1-120 min (0 = off); the slider counts down; only a user action starts it,
 #   so a timer never re-arms itself after a restart.
 # - Last applied scene: remembered on every scene or preset applied FROM THE UI (user context),
@@ -15,6 +16,7 @@
 input_boolean:
   fade_active:
     name: Fade active
+    initial: false  # the loop doesn't survive a restart
   # Fold the Fade and sleep timer settings behind their "Settings" tile on the Scenes page.
   fade_settings_visible:
     name: Fade settings visible
@@ -105,10 +107,11 @@ script:
     mode: restart
     sequence:
     - action: room_scenes.palette
+      continue_on_error: true
       data:
         scene: "{{ states('input_text.last_applied_scene') }}"
       response_variable: palette
-    - if: "{{ not (palette.colors and palette.lights) }}"
+    - if: "{{ palette is not defined or not (palette.colors and palette.lights) }}"
       then:
       - action: input_boolean.turn_off
         target:
@@ -119,15 +122,23 @@ script:
         - condition: state
           entity_id: input_boolean.fade_active
           state: "on"
+        # Lights turned off since (tile, dimmer, sleep timer): stop instead of turning them back on.
+        - condition: template
+          value_template: "{{ repeat.index == 1 or palette.lights | select('is_state', 'on') | list | count > 0 }}"
         sequence:
         - action: script.turn_on
           target:
             entity_id: script.apply_shuffled_colors
           data:
             variables:
-              palette: "{{ palette }}"
+              palette: >-
+                {{ palette if repeat.index == 1
+                   else dict(palette, lights=palette.lights | select('is_state', 'on') | list) }}
               transition: "{{ states('input_number.fade_transition') | float(2) }}"
         - delay: "{{ states('input_number.fade_interval') | float(10) }}"
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.fade_active
 
   # Internal: one shuffled palette, one colour per light (cycled if the palette is shorter).
   apply_shuffled_colors:

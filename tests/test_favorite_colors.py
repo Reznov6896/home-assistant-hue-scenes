@@ -4,6 +4,9 @@ import json
 import sqlite3
 import time
 from pathlib import Path
+from types import SimpleNamespace
+
+from aiohttp import web
 
 ROOT = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("favorite_colors", ROOT / "scripts" / "favorite_colors.py")
@@ -78,3 +81,30 @@ def test_colours_purged_from_the_recorder_stay_in_the_circles():
     assert fc.with_kept([[0, 200, 0]], circles + circles) == [[0, 200, 0], [120, 0, 200], [255, 0, 0]]
     assert fc.with_kept([[251, 0, 0]], circles) == [[251, 0, 0], [120, 0, 200]]
     assert len(fc.with_kept([[i * 60, 0, 0] for i in range(4)], [{"rgb_color": [0, i * 40, 250]} for i in range(7)])) == fc.N
+
+
+async def test_large_installation(aiohttp_server, socket_enabled, tmp_path, capsys):
+    """Home Assistant sends every state in one message: over 4 MB with a few thousand entities."""
+    async def websocket(request):
+        ws = web.WebSocketResponse()
+        await ws.prepare(request)
+        await ws.send_json({"type": "auth_required"})
+        await ws.receive_json()
+        await ws.send_json({"type": "auth_ok"})
+        states = [{"entity_id": "light.a", "attributes": {}}, {"entity_id": "sensor.big", "state": "x" * 5_000_000}]
+        async for msg in ws:
+            ask = msg.json()
+            await ws.send_json({"id": ask["id"], "success": True,
+                                "result": states if ask["type"] == "get_states" else {"light.a": {"options": {}}}})
+        return ws
+
+    app = web.Application()
+    app.router.add_get("/api/websocket", websocket)
+    server = await aiohttp_server(app)
+    db = tmp_path / "home-assistant_v2.db"
+    _db(db, [(300, _turn_on("light.a", [255, 0, 0]), b"c1", None, b"u")])
+    (tmp_path / "token").write_text("x", encoding="utf-8")
+    args = SimpleNamespace(lights="light.a", token_file=str(tmp_path / "token"), db=str(db), reset=False, dry_run=True,
+                           url=str(server.make_url("/api/websocket")).replace("http", "ws"))
+    assert await fc.main(args) == 0
+    assert 'DRY RUN light.a: [{"rgb_color": [255, 0, 0]}' in capsys.readouterr().out

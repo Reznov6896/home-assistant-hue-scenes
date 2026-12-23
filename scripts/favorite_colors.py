@@ -153,7 +153,7 @@ async def main(args):
         return 1
     recent, read, ncol = ([], 0, 0) if args.reset else recent_colours(args.db, set(lights))
     async with aiohttp.ClientSession() as s:
-        async with s.ws_connect(args.url) as ws:
+        async with s.ws_connect(args.url, max_msg_size=0) as ws:  # get_states: one big message
             await ws.receive_json()
             await ws.send_json({"type": "auth", "access_token": tok})
             if (await ws.receive_json()).get("type") != "auth_ok":

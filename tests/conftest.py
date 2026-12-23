@@ -1,7 +1,7 @@
 """Shared fixtures: Home Assistant test instance with this repo's custom components."""
 import pytest
 
-pytest_plugins = "pytest_homeassistant_custom_component"
+pytest_plugins = "pytest_homeassistant"
 
 
 @pytest.fixture(autouse=True)
