@@ -539,7 +539,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         icon = call.data.get("icon")
         color = call.data.get("color")
 
-        # The exact state of each light (on or off, xy colour, brightness).
+        # The exact state of each light (on or off, white temperature or xy colour, brightness).
         entities_block = {}
         for light in _single_lights():
             st = hass.states.get(light)
@@ -548,7 +548,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
                 continue
             attrs = st.attributes
             entry = {"state": st.state}
-            if attrs.get("xy_color"):
+            # A light set to a white temperature publishes the matching xy colour too. Saved as a
+            # colour, the white came back through the colour channel of the lamp.
+            if attrs.get("color_mode") == "color_temp" and attrs.get("color_temp_kelvin"):
+                entry["color_temp_kelvin"] = attrs["color_temp_kelvin"]
+            elif attrs.get("xy_color"):
                 entry["xy_color"] = [round(float(v), 4) for v in attrs["xy_color"]]
             if attrs.get("brightness") is not None:
                 entry["brightness"] = attrs["brightness"]

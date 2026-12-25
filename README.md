@@ -1,6 +1,6 @@
 # Philips Hue scenes in Home Assistant without the Hue Bridge (ZHA)
 
-Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: two dashboard pages replace the Hue app, with 146 Hue-style scene presets, your own scenes captured from the current lights, Fade and Shuffle dynamic scenes, a sleep timer and the Hue dimmer switch. No bridge, no account, no cloud.
+Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: two dashboard pages replace the Hue app, with 146 Hue-style scene presets, your own scenes captured from the current lights, Fade and Shuffle dynamic scenes, a sleep timer and the Hue dimmer switch. It all runs locally.
 
 > Configuration and a small custom component (`room_scenes`) to adapt to your own lights, not a one-click integration.
 
@@ -57,7 +57,7 @@ Not replaced: Hue Sync (screen sync).
      group: light.living_room_all   # optional: never saved in a capture
    ```
 
-3. Copy to `packages/`: [`scene-list-package.yaml`](examples/scene-list-package.yaml) (light group and dropdowns), [`management-package.yaml`](examples/management-package.yaml) (add, capture, rename, move, remove), [`effects-package.yaml`](examples/effects-package.yaml) (Shuffle, Fade, sleep timer), and [`dimmer-package.yaml`](examples/dimmer-package.yaml) if you have a dimmer.
+3. Copy to `packages/`: [`scene-list-package.yaml`](examples/scene-list-package.yaml) (light group and dropdowns), [`management-package.yaml`](examples/management-package.yaml) (add, capture, rename, move, remove), [`effects-package.yaml`](examples/effects-package.yaml) (Shuffle, Fade, sleep timer), and [`dimmer-package.yaml`](examples/dimmer-package.yaml) if you have a dimmer. The component adds a file of its own there, `packages/room_scenes_tiles.yaml`, with the image of single-colour scenes: leave it in place.
 4. Add the two pages to your dashboard: [`scenes-view.yaml`](examples/scenes-view.yaml) and [`lights-view.yaml`](examples/lights-view.yaml), each one is an entry of `views:`.
 5. Put your own lights in place of `light.living_room_1` to `light.living_room_7`: in `configuration.yaml`, in the group of `scene-list-package.yaml` and in the two views. Everything else goes through the group.
 6. Restart Home Assistant.

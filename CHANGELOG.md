@@ -4,6 +4,7 @@
 
 - Capture can no longer break `scenes.yaml`. It follows the layout of the file (indented, `[{...}]`, empty), reads the result back before replacing the file, and writes nothing if something is off. Files broken by an older capture after a `[]` are repaired by the next one.
 - A light that is unreachable is left out of a captured scene instead of being saved as `unavailable`.
+- A light set to a white temperature is captured as that temperature. It was saved as the matching colour. Scenes captured before still work as they are, capture them again to get the temperature.
 - Shuffle and Fade work with every captured scene and gallery preset. The example package only had two palettes, and any other scene turned the lights white. The colours come from the new `room_scenes.palette` action.
 - Fade stops when the lights are turned off (sleep timer, dimmer, on/off tile). It used to turn them back on. A light you turn off by hand stays off.
 - Fade no longer shows as active after a restart.

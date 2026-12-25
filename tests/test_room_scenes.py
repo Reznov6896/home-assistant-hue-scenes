@@ -6,6 +6,7 @@ import yaml
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import async_mock_service
 
 import custom_components.room_scenes as rs
 from custom_components.room_scenes import DOMAIN, SENSOR_ENTITY
@@ -243,6 +244,59 @@ async def test_capture(hass, config_dir):
     url = package["homeassistant"]["customize"]["scene.strasse"]["entity_picture"]
     assert url.startswith("/local/scene_tiles/solid_strasse.jpeg")
     assert hass.states.get("scene.strasse").attributes.get("entity_picture") == url
+
+
+WHITE = {"color_mode": "color_temp", "color_temp_kelvin": 2700, "xy_color": [0.526, 0.387], "brightness": 180}
+
+
+async def test_capture_keeps_a_white_as_a_temperature(hass, config_dir):
+    """A light set to a temperature publishes the matching xy colour too: that one must not be saved."""
+    await _setup(hass, config_dir)
+    hass.states.async_set("light.l1", "on", WHITE)
+    hass.states.async_set("light.l2", "on", {
+        "color_mode": "xy", "color_temp_kelvin": None, "xy_color": BLUE, "brightness": 90})
+    await hass.services.async_call(DOMAIN, "capture", {"name": "Mixed"}, blocking=True)
+    await hass.async_block_till_done()
+    captured = yaml.safe_load((config_dir / "scenes.yaml").read_text(encoding="utf-8"))[-1]
+    assert captured["entities"] == {
+        "light.l1": {"state": "on", "color_temp_kelvin": 2700, "brightness": 180},
+        "light.l2": {"state": "on", "xy_color": BLUE, "brightness": 90},
+    }
+
+    # Recalled as a white and as a colour. Shuffle and Fade still get two colours out of it.
+    calls = async_mock_service(hass, "light", "turn_on")
+    hass.states.async_set("light.l1", "on", {"color_mode": "xy", "xy_color": RED, "brightness": 255})
+    hass.states.async_set("light.l2", "off", {})
+    await hass.services.async_call("scene", "turn_on", {"entity_id": "scene.mixed"}, blocking=True)
+    sent = {c.data["entity_id"]: {k: v for k, v in c.data.items() if k != "entity_id"} for c in calls}
+    assert sent == {"light.l1": {"color_temp_kelvin": 2700, "brightness": 180},
+                    "light.l2": {"xy_color": BLUE, "brightness": 90}}
+    palette = await hass.services.async_call(
+        DOMAIN, "palette", {"scene": "scene.mixed"}, blocking=True, return_response=True)
+    assert len(palette["colors"]) == 2 and BLUE in palette["colors"]
+
+
+async def test_scene_captured_before_1_4_is_recalled_as_it_was(hass, config_dir):
+    """Older captures hold a white as xy_color. They stay valid, and nothing rewrites them."""
+    old = SCENES_YAML + """\
+- id: scene_old_white
+  name: Old white
+  entities:
+    light.l1:
+      state: 'on'
+      xy_color: [0.526, 0.387]
+      brightness: 180
+"""
+    (config_dir / "scenes.yaml").write_text(old, encoding="utf-8")
+    await _setup(hass, config_dir)
+    calls = async_mock_service(hass, "light", "turn_on")
+    await hass.services.async_call("scene", "turn_on", {"entity_id": "scene.old_white"}, blocking=True)
+    assert [dict(c.data) for c in calls] == [
+        {"entity_id": "light.l1", "xy_color": [0.526, 0.387], "brightness": 180}]
+    palette = await hass.services.async_call(
+        DOMAIN, "palette", {"scene": "scene.old_white"}, blocking=True, return_response=True)
+    assert palette["colors"] == [[0.526, 0.387]]
+    assert (config_dir / "scenes.yaml").read_text(encoding="utf-8") == old
 
 
 async def test_capture_skips_configured_group(hass, config_dir):

@@ -8,7 +8,7 @@ The card only displays the scenes written in the dashboard YAML. `room_scenes` k
 | `room_scenes.remove` | remove it from the list (the scene itself is kept) |
 | `room_scenes.rename` | change the displayed title |
 | `room_scenes.move` | move it (0 = top) |
-| `room_scenes.capture` | create a scene from the exact current light states (on/off, xy colour, brightness), add it to `scenes.yaml` without touching the rest of the file, reload scenes, add it to the list under the entity_id Home Assistant gave it |
+| `room_scenes.capture` | create a scene from the exact current light states (on/off, brightness, and the white temperature or the xy colour, whichever the light is set to), add it to `scenes.yaml` without touching the rest of the file, reload scenes, add it to the list under the entity_id Home Assistant gave it |
 | `room_scenes.palette` | return the xy colours of a `scenes.yaml` scene or a gallery preset, and the lights to put them on (used by Shuffle and Fade) |
 
 ## Options
@@ -31,7 +31,7 @@ A light that is unavailable is left out of the capture, with a warning in the lo
 
 ## Swatch colour
 
-An added or captured scene gets the dominant hue of its lights that are on (weighted by number of lights × brightness), at full saturation. A single-colour scene gets a solid 400 × 400 image, attached through a package file the component writes itself. Hand-made images are never overwritten; incomplete swatches are fixed at startup.
+An added or captured scene gets the dominant hue of its lights that are on (weighted by number of lights × brightness), at full saturation. A single-colour scene gets a solid 400 × 400 image, attached through a package file the component writes itself, `packages/room_scenes_tiles.yaml`. Hand-made images are never overwritten; incomplete swatches are fixed at startup.
 
 ## Select row
 
