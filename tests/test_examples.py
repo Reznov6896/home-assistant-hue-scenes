@@ -126,9 +126,13 @@ def test_build_gallery_only_rewrites_the_gallery(tmp_path):
     head, tail = copy.read_text(encoding="utf-8").split("  # 4. Gallery")
     assert head == source.split("  # 4. Gallery")[0]
     assert "light.living_room_all" not in tail and tail.count("light.bedroom") == 2 * 146
-    copy.write_text("views: []\n", encoding="utf-8")
-    assert subprocess.run(run, capture_output=True).returncode
-    assert copy.read_text(encoding="utf-8") == "views: []\n"
+    whole = "views:\n" + "".join(f"    {line}" if line.strip() else line for line in source.splitlines(keepends=True))
+    for text in ("views: []\n",                          # no gallery
+                 whole + "  - title: Another view\n",    # a whole dashboard, one view after the gallery
+                 source + "another_key: true\n"):
+        copy.write_text(text, encoding="utf-8")
+        assert subprocess.run(run, capture_output=True).returncode
+        assert copy.read_text(encoding="utf-8") == text
 
 
 def test_readme_says_how_many_dimmer_addresses():

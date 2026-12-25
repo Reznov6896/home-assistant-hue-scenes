@@ -5,4 +5,4 @@
 - Pair close to the coordinator (~30 cm), then move the light back; mains-powered lights then act as routers.
 - Dimmer: reset by removing the battery ~30 s; after pairing, run *Reconfigure* in ZHA to create the button bindings.
 - In `scenes.yaml`, `brightness_pct` is silently ignored and makes multicolour scenes converge to one colour, so use `brightness` (0–255). A scene `id:` binds it to the entity registry: changing it leaves a ghost and the scene comes back with a `_2` suffix.
-- Hue app scene images belong to Signify and are not served by the bridge (both APIs checked): none in this repo.
+- The bridge doesn't serve the scene images of the Hue app (both APIs checked).

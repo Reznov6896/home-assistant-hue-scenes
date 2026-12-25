@@ -241,8 +241,8 @@ def _insert_scene(text: str, scene: dict) -> str:
     root = yaml.compose(text, Loader=_ScenesLoader)
     if root is not None and root.flow_style:  # [{...}, {...}]
         end = root.end_mark.index - 1  # the closing bracket
-        after_last = re.sub("#.*", "", text[root.value[-1].end_mark.index:end])
-        comma = "" if "," in after_last else ","
+        after_last = re.sub("#.*", "", text[root.value[-1].end_mark.index:end]) if root.value else ""
+        comma = "" if "," in after_last or not root.value else ","
         return f"{text[:end]}{comma} {json.dumps(scene, ensure_ascii=False)}{text[end:]}"
     block = yaml.safe_dump([scene], allow_unicode=True, sort_keys=False, default_flow_style=False)
     if root is not None:

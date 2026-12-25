@@ -96,7 +96,7 @@ def test_append_scene_keeps_file_and_finds_quoted_ids(tmp_path):
     assert ids == ["scene_red", "scene_red_2"]
 
 
-@pytest.mark.parametrize("empty", ["[]\n", "[]", "# my scenes\n[]  # none left\n", "", "# my scenes\n"])
+@pytest.mark.parametrize("empty", ["[]\n", "[]", "[  # none yet\n]\n", "# my scenes\n[]  # none left\n", "", "# my scenes\n"])
 def test_append_scene_to_an_empty_list(tmp_path, empty):
     # Home Assistant writes `[]` when the last scene is deleted in the UI.
     path = tmp_path / "scenes.yaml"

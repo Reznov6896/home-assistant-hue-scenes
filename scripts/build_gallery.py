@@ -4,7 +4,8 @@
     python3 build_gallery.py PRESETS_JSON VIEW [--light light.living_room_all]
 
 PRESETS_JSON is /config/custom_components/scene_presets/presets.json. VIEW is a copy of
-examples/scenes-view.yaml: everything after its "# 4. Gallery" line is rewritten, the rest stays.
+examples/scenes-view.yaml, not a whole dashboard: everything after its "# 4. Gallery" line is
+rewritten, the rest stays.
 """
 import argparse
 import json
@@ -74,11 +75,13 @@ def gallery(data: dict, light: str) -> str:
 
 
 def build(view: str, data: dict, light: str) -> str:
-    head, found, tail = view.partition(MARKER)
+    found = re.search(rf"^{re.escape(MARKER)}.*\n(?:  #.*\n)*", view, re.MULTILINE)
     if not found:
-        raise SystemExit(f'No "{MARKER.strip()}" line in the view, nothing written.')
-    comments = re.match(r".*\n(?:  #.*\n)*", tail)[0]
-    return head + found + comments + gallery(data, light)
+        raise SystemExit(f'No "{MARKER.strip()}" line indented like in examples/scenes-view.yaml, nothing written.')
+    # The sections of the view are indented: a line at the margin is another view, which would be lost.
+    if re.search(r"^[^\s#]", view[found.end():], re.MULTILINE):
+        raise SystemExit("Something else follows the gallery, nothing written. Give the Scenes view alone, in its own file.")
+    return view[:found.end()] + gallery(data, light)
 
 
 def main() -> None:

@@ -4,18 +4,18 @@ Philips Hue lights in Home Assistant over Zigbee (ZHA), without the Hue Bridge: 
 
 > Configuration and a small custom component (`room_scenes`) to adapt to your own lights, not a one-click integration.
 
-![Scenes page: room card with the scene list, light controls and the preset gallery](screenshots/scenes.png)
+![Scenes page: light controls, room card, management tiles and the start of the preset gallery (French UI)](screenshots/scenes.png)
 
 ![Architecture: Hue lights and dimmer on ZHA, room_scenes, scene_presets and the two dashboard pages](architecture.svg)
 
 <details>
-<summary>More screenshots (example views of this repo, demo lights, default dark theme)</summary>
+<summary>More screenshots (French UI, on a custom black theme that isn't part of this repo)</summary>
 
 | | |
 | --- | --- |
 | ![Fade settings, sleep timer and the move/rename panel](screenshots/scenes-page-1.jpg) | ![Add and capture panels](screenshots/manage-add-capture.jpg) |
-| ![Room card opened: scenes and lights](screenshots/room-card.jpg) | ![Lights page](screenshots/lights.png) |
-| ![Gallery 1](screenshots/scenes-page-2.jpg) | ![Gallery 2](screenshots/scenes-page-3.jpg) |
+| ![Room card opened: brightness slider, own scenes and one tile per light](screenshots/room-card.jpg) | ![Lights page: brightness and white temperature of the group, then of each lamp](screenshots/lights.png) |
+| ![Preset gallery: Cozy, Party vibes and Serenity categories](screenshots/scenes-page-2.jpg) | ![Preset gallery: Dreamy, Peaceful, Sunrise and Luxurious categories](screenshots/scenes-page-3.jpg) |
 
 </details>
 
@@ -64,13 +64,13 @@ Not replaced: Hue Sync (screen sync).
 
 Optional:
 
-- Another light group, or presets added to scene_presets since: write the gallery again with [`build_gallery.py`](scripts/build_gallery.py), it only touches the end of the view.
+- Another light group, or presets added to scene_presets since: write the gallery again with [`build_gallery.py`](scripts/build_gallery.py). Run it on the file of the Scenes view alone, not on a whole dashboard. It only touches the end of the view.
 
   ```sh
   python3 build_gallery.py /config/custom_components/scene_presets/presets.json scenes-view.yaml --light light.my_room
   ```
 
-- Pictures for the scenes of the room card: [`scene-thumbnails.yaml`](examples/scene-thumbnails.yaml). scene_presets already serves the gallery images, [`thumbnails/scene_presets/`](thumbnails/scene_presets/) is a plain copy of them (Hypfer, Apache-2.0, [`NOTICE.md`](thumbnails/scene_presets/NOTICE.md)).
+- Pictures for the scenes of the room card: [`scene-thumbnails.yaml`](examples/scene-thumbnails.yaml). The images are in [`thumbnails/scene_presets/`](thumbnails/scene_presets/), named by preset ID ([`NOTICE.md`](thumbnails/scene_presets/NOTICE.md)).
 - Colour circles that follow your picks: [setup](docs/controls.md#colour-circles-that-follow-your-picks).
 
 ## The scene list
