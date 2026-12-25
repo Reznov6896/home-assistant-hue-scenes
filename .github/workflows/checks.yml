@@ -7,6 +7,9 @@ on:
     - cron: "0 4 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -40,5 +43,5 @@ jobs:
       - uses: actions/checkout@v7
       - uses: lycheeverse/lychee-action@v2
         with:
-          args: --no-progress --max-retries 3 README.md SCENES.md
+          args: --no-progress --max-retries 3 README.md SCENES.md docs/*.md
           fail: true

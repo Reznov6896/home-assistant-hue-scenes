@@ -1,3 +1,3 @@
-# Same version as the installation this was built on. [bluetooth]: the test plugin loads it.
-homeassistant==2026.12.2
-pytest-homeassistant[bluetooth]==2026.12.2
+# [bluetooth]: the test plugin loads it.
+homeassistant==2026.12.3
+pytest-homeassistant[bluetooth]==2026.12.3

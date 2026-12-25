@@ -11,6 +11,8 @@
 - A new install gets `light.living_room_all` from `scene-list-package.yaml`, the entity the views, the sleep timer and the dimmer use. Before, Home Assistant named it `light.living_room_all_lights`.
 - Adding a scene that is already in the list keeps its title, icon and place.
 - Colour circles: picks the recorder has purged stay in the circles, and the script works on installations with thousands of entities.
+- Dimmer: the cycle of the Up and Down buttons works in a container started without a time zone. It could stay on the first step or never go back to it.
+- Dimmer: the lights come from the group, they are no longer listed four times in `dimmer-package.yaml`.
 - The two JavaScript files come with the component, nothing to copy or register any more.
 
 When you update from 1.3.0:
