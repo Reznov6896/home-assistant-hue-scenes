@@ -2,6 +2,8 @@
 
 ## Shuffle, Fade, sleep timer
 
+On a new install, set the Fade interval and transition once (10 s and 2 s are a good start): they begin at the minimum, then Home Assistant keeps them.
+
 - The last scene or preset applied **from the UI** is stored (`input_text.last_applied_scene`); applying a scene also stops Fade.
 - Shuffle and Fade ask `room_scenes.palette` for the colours of that scene, and apply them to the lights listed under `room_scenes: lights:`. A scene without known colours (made by another integration, for example) leaves the lights alone and stops Fade.
 - Fade starts with every light. After that it leaves alone the lights you turn off, and stops when they are all off. It is off after a restart.
