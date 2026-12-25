@@ -35,7 +35,7 @@ Not replaced: Hue Sync (screen sync).
 
 ## Requirements
 
-- Home Assistant with ZHA and a Zigbee coordinator; Hue lights and dimmer reset and paired directly
+- Home Assistant 2026.12 or newer, with ZHA and a Zigbee coordinator; Hue lights and dimmer reset and paired directly
 - HACS: [hue-like-light-card](https://github.com/Gh61/lovelace-hue-like-light-card), [auto-entities](https://github.com/thomasloven/lovelace-auto-entities), [scene_presets](https://github.com/Hypfer/hass-scene_presets); optional: [card-mod](https://github.com/thomasloven/lovelace-card-mod) for the colour glow of the Lights page and the phone layout fixes of the Scenes page
 - Pillow and PyYAML (bundled with Home Assistant)
 - `scene: !include scenes.yaml` in `configuration.yaml` (the default) for capture
@@ -58,13 +58,19 @@ Not replaced: Hue Sync (screen sync).
    ```
 
 3. Copy to `packages/`: [`scene-list-package.yaml`](examples/scene-list-package.yaml) (light group and dropdowns), [`management-package.yaml`](examples/management-package.yaml) (add, capture, rename, move, remove), [`effects-package.yaml`](examples/effects-package.yaml) (Shuffle, Fade, sleep timer), and [`dimmer-package.yaml`](examples/dimmer-package.yaml) if you have a dimmer. The component adds a file of its own there, `packages/room_scenes_tiles.yaml`, with the image of single-colour scenes: leave it in place.
-4. Add the two pages to your dashboard: [`scenes-view.yaml`](examples/scenes-view.yaml) and [`lights-view.yaml`](examples/lights-view.yaml), each one is an entry of `views:`.
-5. Put your own lights in place of `light.living_room_1` to `light.living_room_7`: in `configuration.yaml`, in the group of `scene-list-package.yaml` and in the two views. Everything else goes through the group.
+4. Add the two pages to your dashboard: [`scenes-view.yaml`](examples/scenes-view.yaml) and [`lights-view.yaml`](examples/lights-view.yaml), each one is an entry of `views:`. The gallery is complete: one card for each of the 146 presets of scene_presets, tap to apply, hold to shuffle the colours.
+5. Put your own lights in place of `light.living_room_1` to `light.living_room_7`: in `configuration.yaml`, in the group of `scene-list-package.yaml` and in the two views. Everything else goes through the group. If you copied `dimmer-package.yaml`, also replace the 7 `<dimmer IEEE>` in it with the address of your dimmer (Settings > Devices & services > Zigbee Home Automation > your dimmer > Zigbee info).
 6. Restart Home Assistant.
 
 Optional:
 
-- Gallery images: [`thumbnails/scene_presets/`](thumbnails/scene_presets/) and [`scene-thumbnails.yaml`](examples/scene-thumbnails.yaml). They come from scene_presets (Hypfer, Apache-2.0), part of them re-rendered at higher quality, see [`NOTICE.md`](thumbnails/scene_presets/NOTICE.md). HACS overwrites images added inside the scene_presets folder.
+- Another light group, or presets added to scene_presets since: write the gallery again with [`build_gallery.py`](scripts/build_gallery.py), it only touches the end of the view.
+
+  ```sh
+  python3 build_gallery.py /config/custom_components/scene_presets/presets.json scenes-view.yaml --light light.my_room
+  ```
+
+- Pictures for the scenes of the room card: [`scene-thumbnails.yaml`](examples/scene-thumbnails.yaml). scene_presets already serves the gallery images, [`thumbnails/scene_presets/`](thumbnails/scene_presets/) is a plain copy of them (Hypfer, Apache-2.0, [`NOTICE.md`](thumbnails/scene_presets/NOTICE.md)).
 - Colour circles that follow your picks: [setup](docs/controls.md#colour-circles-that-follow-your-picks).
 
 ## The scene list
@@ -96,7 +102,7 @@ More in [`docs/room_scenes.md`](docs/room_scenes.md): options, swatch colours, t
 
 ## Tests
 
-Every push runs hassfest, the HACS validation and the [tests](tests/): the actions of the component, the colour circle script on a small database, the example packages through Home Assistant's `check_config`, Shuffle, Fade and the dimmer on fake lights. To run them:
+Every push runs hassfest, the HACS validation and the [tests](tests/): the actions of the component, the colour circle script on a small database, the example packages through Home Assistant's `check_config`, the 146 cards of the gallery, Shuffle, Fade and the dimmer on fake lights. To run them:
 
 ```sh
 pip install -r requirements_test.txt

@@ -14,6 +14,10 @@
 - Colour circles: picks the recorder has purged stay in the circles, and the script works on installations with thousands of entities.
 - Dimmer: the cycle of the Up and Down buttons works in a container started without a time zone. It could stay on the first step or never go back to it.
 - Dimmer: the lights come from the group, they are no longer listed four times in `dimmer-package.yaml`.
+- `examples/scenes-view.yaml` has the whole gallery, 146 presets in 23 categories. It only had two. `scripts/build_gallery.py` writes it.
+- A tap on the name of a gallery card applies the preset too, it did nothing.
+- The nine Defaults images of `thumbnails/scene_presets/` are the ones of scene_presets again.
+- Needs Home Assistant 2026.12, the version it is tested on.
 - The two JavaScript files come with the component, nothing to copy or register any more.
 
 When you update from 1.3.0:

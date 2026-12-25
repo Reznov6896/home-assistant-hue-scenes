@@ -2,6 +2,8 @@
 import json
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,8 @@ from homeassistant.setup import async_setup_component
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ["scene-list-package", "management-package", "effects-package",
             "dimmer-package", "favorite-colors-package"]
+# Names and IDs of scene_presets' presets.json, to check the gallery against.
+PRESETS = json.loads((ROOT / "tests" / "scene_presets.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("path", sorted((ROOT / "examples").glob("*.yaml")), ids=lambda p: p.name)
@@ -66,11 +70,75 @@ def test_scene_list_counts():
 
 
 def test_thumbnails_referenced_exist():
-    text = (ROOT / "examples" / "scene-thumbnails.yaml").read_text(encoding="utf-8")
-    for preset in re.findall(r"/assets/scene_presets/([0-9a-f-]{36})\.jpeg", text):
-        assert (ROOT / "thumbnails" / "scene_presets" / f"{preset}.jpeg").exists(), preset
-    for tile in re.findall(r"/local/scene_tiles/(solid_[a-z0-9_]+\.jpeg)", text):
-        assert (ROOT / "thumbnails" / "solid-tiles" / tile).exists(), tile
+    example = yaml.safe_load((ROOT / "examples" / "scene-thumbnails.yaml").read_text(encoding="utf-8"))
+    pictures = {e["entity_picture"] for e in example["homeassistant"]["customize"].values()}
+    served = {f"/assets/scene_presets/{p['id']}.jpeg" for p in PRESETS["presets"]}
+    assert len(pictures & served) == 4
+    assert pictures - served == {"/local/my_scene.jpeg"}  # the example of a picture of your own
+
+
+def gallery_cards(node):
+    if isinstance(node, dict):
+        if node.get("type") == "picture-glance":
+            yield node
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            yield from gallery_cards(child)
+
+
+def test_gallery_has_every_preset():
+    """One card per preset, in the grid of its category, with its own image and actions."""
+    view = yaml.safe_load((ROOT / "examples" / "scenes-view.yaml").read_text(encoding="utf-8"))
+    name = {c["id"]: c["name"] for c in PRESETS["categories"]}
+    expected = [(name[p["categoryId"]], p["name"], p["id"]) for p in PRESETS["presets"]]
+    found = []
+    for section in view["sections"]:
+        for card in gallery_cards(section):
+            tap, hold = card["tap_action"], card["hold_action"]
+            preset = tap["data"]["preset_id"]
+            found.append((section["cards"][0]["heading"], card["title"], preset))
+            assert card["image"] == f"/assets/scene_presets/{preset}.jpeg"
+            assert tap["perform_action"] == hold["perform_action"] == "scene_presets.apply_preset"
+            assert hold["data"] == {**tap["data"], "shuffle": True}
+            assert tap["data"]["targets"] == {"entity_id": "light.living_room_all"}
+            assert ".box { pointer-events: none; }" in card["card_mod"]["style"]  # else a tap on the name does nothing
+    assert len(found) == 146
+    assert sorted(found) == sorted(expected)
+
+
+def test_scene_list_is_the_one_of_the_gallery():
+    text = (ROOT / "SCENES.md").read_text(encoding="utf-8")
+    listed = {c: line.split(" · ") for c, line in re.findall(r"^## (.+) \(\d+\)\n\n(.+)$", text, re.MULTILINE)}
+    assert listed == {c["name"]: [p["name"] for p in PRESETS["presets"] if p["categoryId"] == c["id"]]
+                      for c in PRESETS["categories"]}
+
+
+def test_build_gallery_only_rewrites_the_gallery(tmp_path):
+    """Run again, the script gives the committed file back; --light only changes the gallery."""
+    source = (ROOT / "examples" / "scenes-view.yaml").read_text(encoding="utf-8")
+    copy = tmp_path / "view.yaml"
+    copy.write_text(source, encoding="utf-8")
+    run = [sys.executable, str(ROOT / "scripts" / "build_gallery.py"), str(ROOT / "tests" / "scene_presets.json"), str(copy)]
+    subprocess.run(run, check=True)
+    assert copy.read_text(encoding="utf-8") == source
+    subprocess.run([*run, "--light", "light.bedroom"], check=True)
+    head, tail = copy.read_text(encoding="utf-8").split("  # 4. Gallery")
+    assert head == source.split("  # 4. Gallery")[0]
+    assert "light.living_room_all" not in tail and tail.count("light.bedroom") == 2 * 146
+    copy.write_text("views: []\n", encoding="utf-8")
+    assert subprocess.run(run, capture_output=True).returncode
+    assert copy.read_text(encoding="utf-8") == "views: []\n"
+
+
+def test_readme_says_how_many_dimmer_addresses():
+    count = (ROOT / "examples" / "dimmer-package.yaml").read_text(encoding="utf-8").count('device_ieee: "<dimmer IEEE>"')
+    assert count and f"the {count} `<dimmer IEEE>`" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_same_minimum_version_everywhere():
+    minimum = json.loads((ROOT / "hacs.json").read_text(encoding="utf-8"))["homeassistant"].removesuffix(".0")
+    assert f"Home Assistant {minimum} or newer" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_version_is_the_one_of_the_changelog():
