@@ -18,7 +18,7 @@
 When you update from 1.3.0:
 
 - Remove the two dashboard resources `/local/scene-select-row.js` and `/local/hue-card-fixes.js` and their files in `www/`. If you leave them, everything still works.
-- Copy `examples/effects-package.yaml` and `examples/scene-list-package.yaml` again. Your own copies keep working, without the Fade and dropdown fixes. Home Assistant keeps the entity ID your light group already has: if it is `light.living_room_all_lights`, rename it to `light.living_room_all` (Settings > Devices & services > Entities). The new `effects-package.yaml` takes its lights from `room_scenes: lights:` in `configuration.yaml` and no longer needs `sensor.scene_palettes`.
+- Copy `examples/effects-package.yaml` and `examples/scene-list-package.yaml` again. Your own copies keep working, without the Fade and dropdown fixes. Same for `examples/dimmer-package.yaml` if you use it, with the address of your dimmer put back. Home Assistant keeps the entity ID your light group already has: if it is `light.living_room_all_lights`, rename it to `light.living_room_all` (Settings > Devices & services > Entities). The new `effects-package.yaml` takes its lights from `room_scenes: lights:` in `configuration.yaml` and no longer needs `sensor.scene_palettes`.
 
 ## 1.3.0
 
